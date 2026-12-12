@@ -15,15 +15,72 @@ export interface PrismQlFieldConfig {
   defaultValue?: string;
 }
 
-export interface PrismQlValidationError { message: string; start: number; end: number; }
-export interface PrismQlSuggestion { label: string; insertValue: string; category: 'FIELD' | 'OPERATOR' | 'VALUE' | 'LOGIC' | 'SORT'; detail?: string; }
-export interface PrismQlToken { type: 'WORD' | 'QUOTED' | 'OPERATOR' | 'LPAREN' | 'RPAREN' | 'COMMA'; value: string; raw: string; start: number; end: number; unclosed?: boolean; }
-export type PrismQlHighlightCategory = 'field' | 'operator' | 'string' | 'value' | 'keyword' | 'paren' | 'plain';
-export interface PrismQlHighlightToken { start: number; end: number; category: PrismQlHighlightCategory; }
-export interface PrismQlClauseRange { index: number; fieldDisplayName: string; fieldStart: number; fieldEnd: number; clauseStart: number; clauseEnd: number; removeStart: number; removeEnd: number; removable: boolean; }
-export interface PrismQlSyntaxResult { isValid: boolean; errors: PrismQlValidationError[]; mappedQuery: string; }
-export interface PrismQlDatePickerContext { field: PrismQlFieldConfig; mode: 'single' | 'range'; replaceStart: number; replaceEnd: number; }
-export interface PrismQlDatePresetOption { label: string; expr: string; }
+export interface PrismQlValidationError {
+  message: string;
+  start: number;
+  end: number;
+}
+
+export interface PrismQlSuggestion {
+  label: string;
+  insertValue: string;
+  category: 'FIELD' | 'OPERATOR' | 'VALUE' | 'LOGIC' | 'SORT';
+  detail?: string;
+}
+
+export interface PrismQlToken {
+  type: 'WORD' | 'QUOTED' | 'OPERATOR' | 'LPAREN' | 'RPAREN' | 'COMMA';
+  value: string;
+  raw: string;
+  start: number;
+  end: number;
+  unclosed?: boolean;
+}
+
+export type PrismQlHighlightCategory =
+  | 'field'
+  | 'operator'
+  | 'string'
+  | 'value'
+  | 'keyword'
+  | 'paren'
+  | 'plain';
+
+export interface PrismQlHighlightToken {
+  start: number;
+  end: number;
+  category: PrismQlHighlightCategory;
+}
+
+export interface PrismQlClauseRange {
+  index: number;
+  fieldDisplayName: string;
+  fieldStart: number;
+  fieldEnd: number;
+  clauseStart: number;
+  clauseEnd: number;
+  removeStart: number;
+  removeEnd: number;
+  removable: boolean;
+}
+
+export interface PrismQlSyntaxResult {
+  isValid: boolean;
+  errors: PrismQlValidationError[];
+  mappedQuery: string;
+}
+
+export interface PrismQlDatePickerContext {
+  field: PrismQlFieldConfig;
+  mode: 'single' | 'range';
+  replaceStart: number;
+  replaceEnd: number;
+}
+
+export interface PrismQlDatePresetOption {
+  label: string;
+  expr: string;
+}
 
 export interface PrismQlDatePickerConfig {
   showCalendar?: boolean;
@@ -36,7 +93,13 @@ export interface PrismQlDatePickerConfig {
   onDatePickerOpen?: (ctx: PrismQlDatePickerContext) => boolean | void;
 }
 
-export interface PrismQlHelpSection { title: string; description?: string; example?: string; bullets?: string[]; }
+export interface PrismQlHelpSection {
+  title: string;
+  description?: string;
+  example?: string;
+  bullets?: string[];
+}
+
 export interface PrismQlHelpConfig {
   visible?: boolean;
   title?: string;
@@ -84,7 +147,11 @@ export interface PrismQlPresetConfig {
   isShared?: boolean;
 }
 
-export interface PrismQlPresetValidationResult { valid: boolean; message?: string; }
+export interface PrismQlPresetValidationResult {
+  valid: boolean;
+  message?: string;
+}
+
 export interface PrismQlPresetControlsConfig {
   visible?: boolean;
   allowSave?: boolean;
@@ -96,17 +163,19 @@ export interface PrismQlPresetControlsConfig {
   align?: 'start' | 'end' | 'between';
   dropdownLabel?: string;
   saveButtonLabel?: string;
-  containerClass?: string;
-  dropdownButtonClass?: string;
-  saveButtonClass?: string;
-  popoverClass?: string;
   minNameLength?: number;
   maxNameLength?: number;
-  maxDescriptionLength?: number;
   allowDuplicateNames?: boolean;
-  validatePresetSave?: (draft: Omit<PrismQlPresetConfig, 'id'> & { id?: string }, existing: PrismQlPresetConfig[]) => PrismQlPresetValidationResult | Promise<PrismQlPresetValidationResult>;
-  validatePresetEdit?: (preset: PrismQlPresetConfig) => PrismQlPresetValidationResult | Promise<PrismQlPresetValidationResult>;
-  validatePresetDelete?: (preset: PrismQlPresetConfig) => PrismQlPresetValidationResult | Promise<PrismQlPresetValidationResult>;
+  validatePresetSave?: (
+    draft: Omit<PrismQlPresetConfig, 'id'> & { id?: string },
+    existing: PrismQlPresetConfig[]
+  ) => PrismQlPresetValidationResult | Promise<PrismQlPresetValidationResult>;
+  validatePresetEdit?: (
+    preset: PrismQlPresetConfig
+  ) => PrismQlPresetValidationResult | Promise<PrismQlPresetValidationResult>;
+  validatePresetDelete?: (
+    preset: PrismQlPresetConfig
+  ) => PrismQlPresetValidationResult | Promise<PrismQlPresetValidationResult>;
 }
 
 export interface PrismQlPresetService {
@@ -117,16 +186,37 @@ export interface PrismQlPresetService {
   setDefaultPreset?: (id: string) => void | Promise<void>;
 }
 
-export type PrismQlFieldSource = PrismQlFieldConfig[] | (() => PrismQlFieldConfig[] | Promise<PrismQlFieldConfig[]>);
-export type PrismQlLoadSuggestionsFn = (field: PrismQlFieldConfig, searchTerm: string) => string[] | Promise<string[]>;
-export type PrismQlSuggestionProvider = PrismQlLoadSuggestionsFn | Record<string, unknown>;
-export interface PrismQlLoadFieldsOptions { preserveExistingQuery?: boolean; resetQueryToDefaults?: boolean; }
-export interface PrismQlPresetLoadOptions { defaultPresetId?: string; applyDefault?: boolean; }
+export type PrismQlFieldSource =
+  | PrismQlFieldConfig[]
+  | (() => PrismQlFieldConfig[] | Promise<PrismQlFieldConfig[]>);
+
+export interface PrismQlLoadFieldsOptions {
+  preserveExistingQuery?: boolean;
+  resetQueryToDefaults?: boolean;
+}
+
+export interface PrismQlPresetLoadOptions {
+  defaultPresetId?: string;
+  applyDefault?: boolean;
+}
+
+export type PrismQlLoadSuggestionsFn = (
+  field: PrismQlFieldConfig,
+  searchTerm: string
+) => string[] | Promise<string[]>;
+
+export type PrismQlSuggestionProvider =
+  | PrismQlLoadSuggestionsFn
+  | Record<string, unknown>;
 
 export interface PrismQlEditorApi {
   loadFields: (source: PrismQlFieldSource, options?: PrismQlLoadFieldsOptions) => Promise<void>;
   getFields: () => PrismQlFieldConfig[];
-  registerSuggestionProvider: (fieldKey: string, provider: PrismQlSuggestionProvider, methodName?: string) => void;
+  registerSuggestionProvider: (
+    fieldKey: string,
+    provider: PrismQlSuggestionProvider,
+    methodName?: string
+  ) => void;
   setQuery: (query: string) => void;
   getQuery: () => string;
   getMappedQuery: () => string;
@@ -161,33 +251,86 @@ export const DEFAULT_RANGE_DATE_PRESETS: PrismQlDatePresetOption[] = [
 ];
 
 export const DEFAULT_PRISMQL_HELP_SECTIONS: PrismQlHelpSection[] = [
-  { title: '1. Basic Structure', description: 'Combine clauses with AND, OR, and parentheses (...).', example: 'Status IN ("Open", "Closed") AND Amount >= 500' },
-  { title: '2. Date & TODAY Filters', description: 'Use = or BETWEEN with YYYY-MM-DD dates or TODAY ± N.', example: '"Created Date" BETWEEN (TODAY - 7) AND TODAY' },
-  { title: '3. Sorting (ORDER BY)', description: 'Append ORDER BY followed by column name and ASC / DESC.', example: 'ORDER BY Amount DESC, "Created Date" ASC' },
-  { title: '4. Shortcuts & Actions', bullets: ['Ctrl+Space opens suggestions or the Date Picker.', 'Hover a non-mandatory field to click × and remove it.', 'Reset preserves mandatory fields.'] }
+  {
+    title: '1. Basic Structure',
+    description: 'Combine clauses with AND, OR, and parentheses (...).',
+    example: 'Status IN ("Open", "Closed") AND Amount >= 500'
+  },
+  {
+    title: '2. Date & TODAY Filters',
+    description: 'Use = or BETWEEN with YYYY-MM-DD calendar dates or TODAY ± N expressions.',
+    example: '"Created Date" BETWEEN (TODAY - 7) AND TODAY'
+  },
+  {
+    title: '3. Sorting (ORDER BY)',
+    description: 'Append ORDER BY followed by field names and ASC / DESC.',
+    example: 'ORDER BY Amount DESC, "Created Date" ASC'
+  },
+  {
+    title: '4. Shortcuts & Actions',
+    bullets: [
+      'Ctrl+Space opens suggestions or the Date Picker.',
+      'Hover over any non-mandatory field to click × and remove it.',
+      'Reset strips optional filters while keeping mandatory fields intact.'
+    ]
+  }
 ];
 
-export function isFieldMandatory(field: PrismQlFieldConfig): boolean { return Boolean(field.mandatory || field.required); }
-export function formatDateIso(date: Date): string { return `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, '0')}-${String(date.getDate()).padStart(2, '0')}`; }
-export function resolveTodayOffset(offsetDays: number): string { const d = new Date(); d.setHours(0, 0, 0, 0); d.setDate(d.getDate() + offsetDays); return formatDateIso(d); }
+export function isFieldMandatory(field: PrismQlFieldConfig): boolean {
+  return Boolean(field.mandatory || field.required);
+}
+
+export function formatDateIso(date: Date): string {
+  const y = date.getFullYear();
+  const m = String(date.getMonth() + 1).padStart(2, '0');
+  const d = String(date.getDate()).padStart(2, '0');
+  return `${y}-${m}-${d}`;
+}
+
+export function resolveTodayOffset(offsetDays: number): string {
+  const dt = new Date();
+  dt.setHours(0, 0, 0, 0);
+  dt.setDate(dt.getDate() + offsetDays);
+  return formatDateIso(dt);
+}
+
 export function isValidIsoDate(val: string): boolean {
   if (!/^\d{4}-\d{2}-\d{2}$/.test(val)) return false;
   const [y, m, d] = val.split('-').map(Number);
   const dt = new Date(y, m - 1, d);
   return dt.getFullYear() === y && dt.getMonth() === m - 1 && dt.getDate() === d;
 }
+
 export function renderPrismQlMarkdown(md: string): string {
   const esc = (s: string) => s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
-  const inline = (s: string) => esc(s).replace(/`([^`]+)`/g, '<code class="prismql-md-code">$1</code>').replace(/\*\*([^*]+)\*\*/g, '<strong>$1</strong>');
+  const inline = (s: string) =>
+    esc(s)
+      .replace(/`([^`]+)`/g, '<code class="prismql-md-code">$1</code>')
+      .replace(/\*\*([^*]+)\*\*/g, '<strong>$1</strong>');
   const lines = md.split(/\r?\n/);
   const out: string[] = [];
   let inList = false;
   for (const raw of lines) {
     const line = raw.trim();
-    if (!line) { if (inList) { out.push('</ul>'); inList = false; } continue; }
-    if (/^###\s+/.test(line)) { if (inList) { out.push('</ul>'); inList = false; } out.push(`<h5 class="prismql-md-h5">${inline(line.slice(4))}</h5>`); continue; }
-    if (/^##\s+/.test(line)) { if (inList) { out.push('</ul>'); inList = false; } out.push(`<h4 class="prismql-md-h4">${inline(line.slice(3))}</h4>`); continue; }
-    if (/^[-*]\s+/.test(line)) { if (!inList) { out.push('<ul class="prismql-md-list">'); inList = true; } out.push(`<li>${inline(line.slice(2))}</li>`); continue; }
+    if (!line) {
+      if (inList) { out.push('</ul>'); inList = false; }
+      continue;
+    }
+    if (/^###\s+/.test(line)) {
+      if (inList) { out.push('</ul>'); inList = false; }
+      out.push(`<h5 class="prismql-md-h5">${inline(line.slice(4))}</h5>`);
+      continue;
+    }
+    if (/^##\s+/.test(line)) {
+      if (inList) { out.push('</ul>'); inList = false; }
+      out.push(`<h4 class="prismql-md-h4">${inline(line.slice(3))}</h4>`);
+      continue;
+    }
+    if (/^[-*]\s+/.test(line)) {
+      if (!inList) { out.push('<ul class="prismql-md-list">'); inList = true; }
+      out.push(`<li>${inline(line.slice(2))}</li>`);
+      continue;
+    }
     if (inList) { out.push('</ul>'); inList = false; }
     out.push(`<p class="prismql-md-p">${inline(line)}</p>`);
   }
