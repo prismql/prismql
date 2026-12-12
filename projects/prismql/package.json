@@ -1,7 +1,7 @@
 {
   "name": "@prismql/angular",
-  "version": "1.0.0",
-  "description": "Reusable Jira JQL-like query editor library for Angular with syntax highlighting, TODAY date picker, customizable presets, custom help docs, and CSS variable theming.",
+  "version": "1.1.0",
+  "description": "Zero-dependency, Tailwind-free Jira JQL-like query editor library for Angular with auto-wrapping input, customizable buttons, TODAY date picker, presets, custom help docs, and CSS variable theming.",
   "license": "Apache-2.0",
   "exports": {
     ".": "./src/public-api.ts"

@@ -1,5 +1,5 @@
 import { Injectable } from '@angular/core';
-import { PrismQlNewPresetInput, PrismQlPresetConfig, PrismQlPresetService } from '@prismql/angular';
+import { PrismQlPresetConfig, PrismQlPresetService } from '@prismql/angular';
 
 @Injectable({ providedIn: 'root' })
 export class PresetStorageService implements PrismQlPresetService {
@@ -44,33 +44,25 @@ export class PresetStorageService implements PrismQlPresetService {
     return [...this.seedPresets];
   }
 
-  async savePreset(input: PrismQlNewPresetInput): Promise<PrismQlPresetConfig[]> {
+  async savePreset(preset: PrismQlPresetConfig): Promise<PrismQlPresetConfig> {
     const list = await this.getPresets();
-    let updated: PrismQlPresetConfig[];
-    if (input.id) {
-      updated = list.map(p => {
-        if (p.id === input.id) {
-          return { ...p, label: input.label, description: input.description, isDefault: input.isDefault, isShared: input.isShared };
-        }
-        return input.isDefault ? { ...p, isDefault: false } : p;
-      });
-    } else {
-      const base = input.isDefault ? list.map(p => ({ ...p, isDefault: false })) : list;
-      updated = [
-        ...base,
-        {
-          id: `preset-${Date.now()}`,
-          label: input.label,
-          description: input.description,
-          query: input.query,
-          removable: true,
-          isDefault: input.isDefault,
-          isShared: input.isShared
-        }
-      ];
-    }
+    const saved: PrismQlPresetConfig = {
+      ...preset,
+      id: preset.id || `preset-${Date.now()}`,
+      removable: true, 
+    };
+    const base = saved.isDefault ? list.map(p => ({ ...p, isDefault: false })) : list;
+    this.persist([...base, saved]);
+    return saved;
+  }
+
+  async updatePreset(preset: PrismQlPresetConfig): Promise<PrismQlPresetConfig> {
+    const list = await this.getPresets();
+    const updated = preset.isDefault
+      ? list.map(p => ({ ...p, isDefault: p.id === preset.id }))
+      : list.map(p => p.id === preset.id ? preset : p);
     this.persist(updated);
-    return updated;
+    return preset;
   }
 
   async deletePreset(id: string): Promise<void> {

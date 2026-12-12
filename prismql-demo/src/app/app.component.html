@@ -1,155 +1,72 @@
-<div class="min-h-screen bg-slate-50 p-6 text-slate-900">
-      <div class="mx-auto max-w-6xl space-y-6">
-        <header class="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
-          <div>
-            <h1 class="text-2xl font-extrabold tracking-tight text-slate-900">PrismQL Demo Application</h1>
-            <p class="text-sm text-slate-600">
-              Showcasing async metadata, pluggable suggestions, customizable Date Picker, Help Docs, Preset placement/validation, CSS themes &amp; live grid filtering.
-            </p>
+<div class="demo-shell">
+      <div class="demo-container">
+        <header class="demo-header">
+          <div class="demo-brand">
+            <span class="demo-logo">P</span>
+            <h1>PrismQL Complete Feature Demo</h1>
+            <span class="demo-pill">@prismql/angular · v1.1.0</span>
           </div>
-          <span class="rounded-full bg-indigo-50 px-3 py-1 text-xs font-semibold text-indigo-700 ring-1 ring-indigo-200">
-            @prismql/angular
-          </span>
+          <p class="demo-subtitle">
+            Auto-wrapping &amp; auto-expanding JQL editor with zero-Tailwind CSS theming, customizable buttons,
+            Help documentation modes, Presets with localStorage &amp; validation, Date Picker, async suggestions.
+          </p>
         </header>
 
-        <!-- Feature Showcase Controls -->
-        <section class="rounded-xl border border-indigo-100 bg-indigo-50/60 p-3.5">
-          <div class="mb-2 flex flex-wrap items-center justify-between gap-2">
-            <span class="text-xs font-bold uppercase tracking-wider text-indigo-900">Interactive Library API Showcase</span>
-            <span class="font-mono text-[11px] text-indigo-700">{{ apiLog() }}</span>
+        <section class="demo-toolbar">
+          <div class="demo-group">
+            <span class="demo-label">Theme:</span>
+            <button type="button" (click)="theme.set('default')" [class]="theme() === 'default' ? 'chip chip--on' : 'chip'">Light</button>
+            <button type="button" (click)="theme.set('dark')" [class]="theme() === 'dark' ? 'chip chip--on' : 'chip'">Dark</button>
+            <button type="button" (click)="theme.set('emerald')" [class]="theme() === 'emerald' ? 'chip chip--on' : 'chip'">Emerald</button>
           </div>
-          <div class="flex flex-wrap gap-2">
-            <button type="button" (click)="cycleTheme()" class="rounded-lg border border-indigo-200 bg-white px-2.5 py-1.5 text-xs font-semibold text-indigo-700 hover:bg-indigo-50">
-              Theme: {{ theme() }}
+
+          <div class="demo-group">
+            <span class="demo-label">Presets:</span>
+            @for (pos of placements; track pos) {
+              <button type="button" (click)="setPresetPlacement(pos)" [class]="presetPlacement() === pos ? 'chip chip--on' : 'chip'">{{ pos }}</button>
+            }
+          </div>
+
+          <div class="demo-group">
+            <span class="demo-label">Help:</span>
+            <button type="button" (click)="setHelpMode('default')" [class]="helpMode() === 'default' ? 'chip chip--on' : 'chip'">Default</button>
+            <button type="button" (click)="setHelpMode('replace')" [class]="helpMode() === 'replace' ? 'chip chip--on' : 'chip'">Custom MD</button>
+            <button type="button" (click)="setHelpMode('append')" [class]="helpMode() === 'append' ? 'chip chip--on' : 'chip'">Append</button>
+            <button type="button" (click)="toggleHelpVisible()" class="chip">{{ helpVisible() ? 'Hide ?' : 'Show ?' }}</button>
+          </div>
+
+          <div class="demo-group">
+            <button type="button" (click)="toggleCustomButtons()" [class]="customButtons() ? 'chip chip--on' : 'chip'">
+              Buttons: {{ customButtons() ? 'Custom Images & Styles' : 'Default' }}
             </button>
-            <button type="button" (click)="cyclePresetPlacement()" class="rounded-lg border border-indigo-200 bg-white px-2.5 py-1.5 text-xs font-semibold text-indigo-700 hover:bg-indigo-50">
-              Presets Placement: {{ presetPlacement() }}
-            </button>
-            <button type="button" (click)="toggleProtectShared()" class="rounded-lg border border-indigo-200 bg-white px-2.5 py-1.5 text-xs font-semibold text-indigo-700 hover:bg-indigo-50">
-              Shared Edit/Delete Guard: {{ protectShared() ? 'ON' : 'OFF' }}
-            </button>
-            <button type="button" (click)="toggleDefaultOverride()" class="rounded-lg border border-indigo-200 bg-white px-2.5 py-1.5 text-xs font-semibold text-indigo-700 hover:bg-indigo-50">
-              Override Default → {{ overrideTarget() }}
-            </button>
-            <button type="button" (click)="cycleDatePickerMode()" class="rounded-lg border border-indigo-200 bg-white px-2.5 py-1.5 text-xs font-semibold text-indigo-700 hover:bg-indigo-50">
-              Date Picker: {{ datePickerMode() }}
-            </button>
-            <button type="button" (click)="cycleHelpMode()" class="rounded-lg border border-indigo-200 bg-white px-2.5 py-1.5 text-xs font-semibold text-indigo-700 hover:bg-indigo-50">
-              Help Doc: {{ helpMode() }}
-            </button>
-            <button type="button" (click)="toggleHelpVisible()" class="rounded-lg border border-indigo-200 bg-white px-2.5 py-1.5 text-xs font-semibold text-indigo-700 hover:bg-indigo-50">
-              {{ helpVisible() ? 'Hide ? Button' : 'Show ? Button' }}
-            </button>
+            <button type="button" (click)="insertLongQuery()" class="chip">Test Long Wrapping Query</button>
           </div>
         </section>
 
-        <!-- PrismQL Editor Component -->
-        <prismql-editor
-          [class]="themeClass()"
-          (ready)="onEditorReady($any($event))"
-          (queryChange)="onQueryChange($any($event))"
-          (search)="onSearch($any($event))"
-        ></prismql-editor>
-
-        <!-- Raw vs Mapped Query -->
-        <section class="grid gap-4 md:grid-cols-2">
-          <div class="rounded-xl border border-slate-200 bg-white p-4 shadow-sm">
-            <div class="mb-1 text-xs font-semibold uppercase tracking-wider text-slate-500">Raw Query</div>
-            <pre class="overflow-x-auto rounded-lg bg-slate-100 p-3 font-mono text-xs text-slate-800">{{ rawQuery() || '(empty)' }}</pre>
-          </div>
-          <div class="rounded-xl border border-slate-200 bg-white p-4 shadow-sm">
-            <div class="mb-1 text-xs font-semibold uppercase tracking-wider text-slate-500">Mapped Query (Entity.Column + Resolved Dates)</div>
-            <pre class="overflow-x-auto rounded-lg bg-slate-900 p-3 font-mono text-xs text-emerald-300">{{ mappedQuery() || '(empty)' }}</pre>
-          </div>
+        <section [class]="'theme-' + theme()">
+          <prismql-editor
+            [fields]="fields"
+            (ready)="onReady($event)"
+            (queryChange)="onQueryChange()"
+            (search)="onSearch($event)"
+            (presetApplied)="onPresetApplied($event)"
+          ></prismql-editor>
         </section>
 
-        <!-- Loaded Field Metadata Table -->
-        <section class="overflow-hidden rounded-xl border border-slate-200 bg-white shadow-sm">
-          <div class="border-b border-slate-100 px-4 py-3 text-sm font-semibold text-slate-800">
-            Loaded Field Metadata ({{ loadedFields().length }})
+        <section class="demo-grid">
+          <div class="card">
+            <div class="kicker">Mapped Query (Entity.Column + Resolved TODAY)</div>
+            <pre class="code code--dark">{{ mappedQuery() || '(empty)' }}</pre>
           </div>
-          <div class="overflow-x-auto">
-            <table class="w-full text-left text-xs">
-              <thead class="bg-slate-50 text-slate-500">
-                <tr>
-                  <th class="px-4 py-2 font-semibold">Display Name</th>
-                  <th class="px-4 py-2 font-semibold">Entity.Column</th>
-                  <th class="px-4 py-2 font-semibold">Type</th>
-                  <th class="px-4 py-2 font-semibold">Rules / Provider</th>
-                </tr>
-              </thead>
-              <tbody class="divide-y divide-slate-100">
-                @for (f of loadedFields(); track f.columnId) {
-                  <tr>
-                    <td class="px-4 py-2 font-medium text-slate-800">
-                      {{ f.displayName }}
-                      @if (f.mandatory) {
-                        <span class="ml-1 rounded bg-red-100 px-1.5 py-0.5 text-[10px] font-semibold text-red-700">MANDATORY</span>
-                      }
-                    </td>
-                    <td class="px-4 py-2 font-mono text-indigo-700">{{ f.entityName }}.{{ f.columnId }}</td>
-                    <td class="px-4 py-2 font-mono text-purple-700">{{ f.type }}</td>
-                    <td class="px-4 py-2 text-slate-600">
-                      @if (f.regex) {
-                        <span class="font-mono text-amber-700">regex: {{ f.regex }}</span>
-                      } @else if (f.columnId === 'status' || f.columnId === 'tag') {
-                        <span class="text-emerald-700">Async TicketMetadataService provider</span>
-                      } @else if (f.suggestList?.length) {
-                        <span>{{ f.suggestList?.join(', ') }}</span>
-                      } @else if (f.type === 'date') {
-                        <span>Calendar + TODAY ± N (=, BETWEEN)</span>
-                      } @else {
-                        <span class="text-slate-400">Standard comparison</span>
-                      }
-                    </td>
-                  </tr>
-                }
-              </tbody>
-            </table>
+          <div class="card">
+            <div class="kicker">Last API Event</div>
+            <pre class="code">{{ apiLog() }}</pre>
+          </div>
+          <div class="card">
+            <div class="kicker">Raw Query</div>
+            <pre class="code">{{ rawQuery() }}</pre>
           </div>
         </section>
-
-        <!-- Live Filtered Results Grid -->
-        <section class="overflow-hidden rounded-xl border border-slate-200 bg-white shadow-sm">
-          <div class="flex items-center justify-between border-b border-slate-100 px-4 py-3">
-            <span class="text-sm font-semibold text-slate-800">
-              Live Filtered Ticket Data ({{ filteredTickets().length }} / {{ allTickets.length }})
-            </span>
-            <span class="text-xs text-slate-500">{{ lastSearchLabel() }}</span>
-          </div>
-          <div class="overflow-x-auto">
-            <table class="w-full text-left text-xs">
-              <thead class="bg-slate-50 text-slate-500">
-                <tr>
-                  <th class="px-4 py-2.5 font-semibold">Project</th>
-                  <th class="px-4 py-2.5 font-semibold">Ticket Code</th>
-                  <th class="px-4 py-2.5 font-semibold">Tag</th>
-                  <th class="px-4 py-2.5 font-semibold">Summary</th>
-                  <th class="px-4 py-2.5 font-semibold">Status</th>
-                  <th class="px-4 py-2.5 text-right font-semibold">Amount</th>
-                  <th class="px-4 py-2.5 font-semibold">Created Date</th>
-                </tr>
-              </thead>
-              <tbody class="divide-y divide-slate-100">
-                @for (row of filteredTickets(); track row.ticket_code) {
-                  <tr class="hover:bg-slate-50">
-                    <td class="px-4 py-2.5 font-mono font-semibold text-blue-700">{{ row.tenant_id }}</td>
-                    <td class="px-4 py-2.5 font-mono font-medium text-slate-800">{{ row.ticket_code }}</td>
-                    <td class="px-4 py-2.5 font-mono text-slate-600">{{ row.tag }}</td>
-                    <td class="px-4 py-2.5 text-slate-700">{{ row.summary }}</td>
-                    <td class="px-4 py-2.5 font-medium text-slate-700">{{ row.status }}</td>
-                    <td class="px-4 py-2.5 text-right font-mono text-slate-800">${{ row.amount }}</td>
-                    <td class="px-4 py-2.5 font-mono text-slate-600">{{ row.created_date }}</td>
-                  </tr>
-                } @empty {
-                  <tr>
-                    <td colspan="7" class="px-4 py-8 text-center text-sm text-slate-400">No tickets match the current query.</td>
-                  </tr>
-                }
-              </tbody>
-            </table>
-          </div>
-        </section>
+  
       </div>
     </div>
-  `

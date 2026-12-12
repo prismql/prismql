@@ -1,311 +1,211 @@
-import { ChangeDetectionStrategy, Component, computed, inject, signal } from '@angular/core';
-import {
-  PrismQlEditorApi,
-  PrismQlEditorComponent,
-  PrismQlEngine,
-  PrismQlFieldConfig,
-  PrismQlPresetPlacement,
-  resolveTodayOffset,
-  PrismQlPresetConfig
-} from '@prismql/angular';
-import { TicketMetadataService } from './ticket-metadata.service';
+import { Component, signal } from '@angular/core';
 import { PresetStorageService } from './preset-storage.service';
-
-interface DemoTicket {
-  tenant_id: string;
-  ticket_code: string;
-  tag: string;
-  status: string;
-  amount: number;
-  created_date: string;
-  summary: string;
-}
+import { PrismQlEditorApi, PrismQlEditorComponent, PrismQlFieldConfig, PrismQlPresetConfig, PrismQlPresetPlacement } from '@prismql/angular';
 
 @Component({
   selector: 'app-root',
   standalone: true,
   imports: [PrismQlEditorComponent],
-  changeDetection: ChangeDetectionStrategy.OnPush,
-  templateUrl: './app.component.html'
-    
+  templateUrl : './app.component.html'
+  
 })
 export class AppComponent {
-  private readonly metadata = inject(TicketMetadataService);
-  private readonly presetStorage = inject(PresetStorageService);
-  private editorApi?: PrismQlEditorApi;
 
-  readonly loadedFields = signal<PrismQlFieldConfig[]>([]);
-  readonly rawQuery = signal('');
-  readonly mappedQuery = signal('');
-  readonly lastSearchLabel = signal('Live filtering active');
-  readonly apiLog = signal('Initializing PrismQL...');
-
-  readonly theme = signal<'light' | 'dark' | 'emerald'>('light');
+readonly placements: PrismQlPresetPlacement[] = ['right', 'left', 'top', 'bottom'];
+  readonly theme = signal<'default' | 'dark' | 'emerald'>('default');
   readonly presetPlacement = signal<PrismQlPresetPlacement>('right');
-  readonly protectShared = signal(true);
-  readonly overrideTarget = signal<'last-7-days' | 'default-status'>('last-7-days');
-  readonly datePickerMode = signal<'default' | 'custom' | 'calendar-only'>('default');
-  readonly helpMode = signal<'default' | 'custom-replace' | 'custom-append'>('default');
+  readonly helpMode = signal<'default' | 'replace' | 'append'>('default');
   readonly helpVisible = signal(true);
+  readonly customButtons = signal(false);
+  readonly mappedQuery = signal('');
+  readonly rawQuery = signal('');
+  readonly apiLog = signal('Initializing PrismQL...');
+  
 
-  readonly themeClass = computed(() =>
-    this.theme() === 'dark' ? 'theme-dark' : this.theme() === 'emerald' ? 'theme-emerald' : ''
-  );
-
-  readonly allTickets: DemoTicket[] = [
-    { tenant_id: 'CORE', ticket_code: 'CORE-101', tag: 'AUTH1', status: 'Open', amount: 1200, created_date: resolveTodayOffset(0), summary: 'OAuth token refresh race condition' },
-    { tenant_id: 'CORE', ticket_code: 'CORE-104', tag: 'UI02', status: 'In Progress', amount: 450, created_date: resolveTodayOffset(-2), summary: 'Add PrismQL autocomplete for custom fields' },
-    { tenant_id: 'CORE', ticket_code: 'CORE-109', tag: 'PERF', status: 'Resolved', amount: 2500, created_date: resolveTodayOffset(-5), summary: 'Optimize reporting index scan' },
-    { tenant_id: 'CORE', ticket_code: 'CORE-112', tag: 'CSS', status: 'Closed', amount: 80, created_date: resolveTodayOffset(-14), summary: 'Fix tooltip alignment on mobile' },
-    { tenant_id: 'BILLING', ticket_code: 'BILL-201', tag: 'TAX', status: 'Open', amount: 3400, created_date: resolveTodayOffset(-1), summary: 'Invoice PDF tax rounding discrepancy' },
-    { tenant_id: 'INFRA', ticket_code: 'INF-305', tag: 'K8S', status: 'In Progress', amount: 950, created_date: resolveTodayOffset(-3), summary: 'Upgrade Kubernetes ingress controller' }
+  readonly fields: PrismQlFieldConfig[] = [
+    {
+      entityName: 'ticket',
+      columnId: 'tenant_id',
+      displayName: 'Project',
+      type: 'string',
+      mandatory: true,
+      defaultOperator: '=',
+      defaultValue: 'CORE',
+      suggestList: ['CORE', 'BILLING', 'INFRA']
+    },
+    {
+      entityName: 'ticket',
+      columnId: 'status',
+      displayName: 'Status',
+      type: 'string',
+      suggestList: ['Open', 'In Progress', 'Resolved', 'Closed']
+    },
+    {
+      entityName: 'ticket',
+      columnId: 'ticket_code',
+      displayName: 'Ticket Code',
+      type: 'string',
+      regex: '^[A-Z]{2,5}-\\d+$',
+      regexErrorMessage: 'Must match format like CORE-101'
+    },
+    {
+      entityName: 'billing',
+      columnId: 'amount',
+      displayName: 'Amount',
+      type: 'number'
+    },
+    {
+      entityName: 'ticket',
+      columnId: 'created_date',
+      displayName: 'Created Date',
+      type: 'date'
+    }
   ];
 
-  readonly filteredTickets = computed(() => {
-    const mq = this.mappedQuery();
-    if (!mq.trim()) return this.allTickets;
-    return this.evaluateMappedQuery(mq, this.allTickets);
-  });
+  private api?: PrismQlEditorApi;
 
-  async onEditorReady(api: PrismQlEditorApi): Promise<void> {
-    this.editorApi = api;
-    await api.loadFields(() => this.metadata.loadFieldMetadata(), { preserveExistingQuery: true });
-    this.loadedFields.set(api.getFields());
+  constructor(private readonly presetService: PresetStorageService) {}
 
-    api.registerSuggestionProvider('status', this.metadata, 'getStatusSuggestions');
-    api.registerSuggestionProvider('tag', this.metadata, 'getTagSuggestions');
+  async onReady(api: PrismQlEditorApi): Promise<void> {
+    this.api = api;
+    api.registerSuggestionProvider('status', async (_field: PrismQlFieldConfig, term: string) => {
+      const items = ['Open', 'In Progress', 'Escalated', 'Resolved', 'Closed'];
+      const q = term.trim().toLowerCase();
+      return q ? items.filter(x => x.toLowerCase().includes(q)) : items;
+    });
+  
+    api.configureDatePicker({
+      showCalendar: true,
+      showTodayOffset: true,
+      showQuickPresets: true,
+     
+      minDate: '2024-01-01',
+      maxDate: '2028-12-31'
+    });
 
-    this.applyPresetValidation();
-    await api.setPresetService(this.presetStorage, { applyDefault: true });
+    api.configurePresets({
+      visible: true,
+      placement: this.presetPlacement(),
+      allowSave: true,
+      allowDuplicateNames: false,
+      validatePresetEdit: (p: PrismQlPresetConfig) =>
+        p.isShared ? { valid: false, message: 'Shared presets are read-only.' } : { valid: true },
+      validatePresetDelete: (p: PrismQlPresetConfig) =>
+        p.isShared ? { valid: false, message: 'Shared presets cannot be deleted.' } : { valid: true }
+    });
 
-    this.rawQuery.set(api.getQuery());
+    await api.setPresetService(this.presetService, { applyDefault: true });
     this.mappedQuery.set(api.getMappedQuery());
-    this.apiLog.set('Loaded metadata, suggestion providers & PresetStorageService');
+    this.apiLog.set('Editor ready: loaded fields, async suggestions, Date Picker & preset service.');
   }
 
-  onQueryChange(raw: string): void {
-    this.rawQuery.set(raw);
-    if (this.editorApi?.validate().isValid) {
-      this.mappedQuery.set(this.editorApi.getMappedQuery());
-    }
+  onQueryChange(): void {
+    if (this.api) {
+     this.mappedQuery.set(this.api.getMappedQuery());
+     this.rawQuery.set(this.api.getQuery());
+    } 
   }
 
   onSearch(mapped: string): void {
     this.mappedQuery.set(mapped);
-    this.lastSearchLabel.set(`Executed at ${new Date().toLocaleTimeString()}`);
+    this.apiLog.set(`search emitted -> ${mapped}`);
   }
 
-  cycleTheme(): void {
-    const next = this.theme() === 'light' ? 'dark' : this.theme() === 'dark' ? 'emerald' : 'light';
-    this.theme.set(next);
-    this.apiLog.set(`Switched CSS variables theme to "${next}"`);
+  onPresetApplied(p: PrismQlPresetConfig): void {
+    this.apiLog.set(`presetApplied -> "${p.label}"`);
   }
 
-  cyclePresetPlacement(): void {
-    const order: PrismQlPresetPlacement[] = ['right', 'left', 'top', 'bottom'];
-    const next = order[(order.indexOf(this.presetPlacement()) + 1) % order.length];
-    this.presetPlacement.set(next);
-    this.editorApi?.configurePresets({
-      placement: next,
-      dropdownLabel: next === 'top' || next === 'bottom' ? 'Presets' : undefined,
-      saveButtonLabel: next === 'top' || next === 'bottom' ? 'Save Preset' : undefined
-    });
-    this.apiLog.set(`configurePresets({ placement: '${next}' })`);
+  setPresetPlacement(p: PrismQlPresetPlacement): void {
+    this.presetPlacement.set(p);
+    this.api?.configurePresets({ placement: p });
+    this.apiLog.set(`configurePresets({ placement: '${p}' })`);
   }
 
-  toggleProtectShared(): void {
-    this.protectShared.set(!this.protectShared());
-    this.applyPresetValidation();
-    this.apiLog.set(`Shared Edit/Delete guard: ${this.protectShared() ? 'ON' : 'OFF'}`);
-  }
-
-  private applyPresetValidation(): void {
-    this.editorApi?.configurePresets({
-      validatePresetEdit: (p: PrismQlPresetConfig) =>
-        this.protectShared() && p.isShared
-          ? { valid: false, message: `Shared preset "${p.label}" is read-only while guard is ON.` }
-          : { valid: true },
-      validatePresetDelete: p =>
-        this.protectShared() && p.isShared
-          ? { valid: false, message: `Cannot delete shared preset "${p.label}" while guard is ON.` }
-          : { valid: true }
-    });
-  }
-
-  toggleDefaultOverride(): void {
-    const target = this.overrideTarget();
-    this.editorApi?.setDefaultPresetOverride(target, true);
-    this.overrideTarget.set(target === 'last-7-days' ? 'default-status' : 'last-7-days');
-    this.apiLog.set(`setDefaultPresetOverride('${target}', true)`);
-  }
-
-  cycleDatePickerMode(): void {
-    const next = this.datePickerMode() === 'default' ? 'custom' : this.datePickerMode() === 'custom' ? 'calendar-only' : 'default';
-    this.datePickerMode.set(next);
-    if (next === 'default') {
-      this.editorApi?.configureDatePicker({ showCalendar: true, showTodayOffset: true, showQuickPresets: true, singlePresets: undefined, rangePresets: undefined });
-    } else if (next === 'custom') {
-      this.editorApi?.configureDatePicker({
-        showCalendar: true,
-        showTodayOffset: true,
-        showQuickPresets: true,
-        singlePresets: [
-          { label: 'TODAY', expr: 'TODAY' },
-          { label: '14d Ago', expr: '(TODAY - 14)' },
-          { label: '90d Ago', expr: '(TODAY - 90)' }
-        ],
-        rangePresets: [
-          { label: 'Last 14 Days', expr: '(TODAY - 14) AND TODAY' },
-          { label: 'Last 90 Days', expr: '(TODAY - 90) AND TODAY' }
-        ]
-      });
-    } else {
-      this.editorApi?.configureDatePicker({ showCalendar: true, showTodayOffset: false, showQuickPresets: false });
-    }
-    this.apiLog.set(`configureDatePicker(): ${next}`);
-  }
-
-  cycleHelpMode(): void {
-    const next = this.helpMode() === 'default' ? 'custom-replace' : this.helpMode() === 'custom-replace' ? 'custom-append' : 'default';
-    this.helpMode.set(next);
-    if (next === 'default') {
-      this.editorApi?.configureHelp({ visible: true, title: 'How to Use PrismQL', mode: 'replace', sections: undefined, customMarkdown: undefined, documentUrl: undefined });
-    } else if (next === 'custom-replace') {
-      this.editorApi?.configureHelp({
-        visible: true,
-        title: 'Support Desk Query Guide',
-        mode: 'replace',
-        sections: undefined,
-        customMarkdown: '## Support Ticket Filtering\n- Keep `Project` set to **CORE**, **BILLING**, or **INFRA**.\n- Example: `Status IN ("Open", "In Progress") AND Amount >= 500`',
-        documentUrl: 'https://docs.example.com/prismql',
-        documentLinkLabel: 'Open Team Wiki ↗'
-      });
-    } else {
-      this.editorApi?.configureHelp({
-        visible: true,
-        title: 'PrismQL + Team Cheat Sheet',
-        mode: 'append',
+  setHelpMode(mode: 'default' | 'replace' | 'append'): void {
+    this.helpMode.set(mode);
+    if (mode === 'default') {
+      this.api?.configureHelp({
+        visible: this.helpVisible(),
+        title: 'How to Use PrismQL',
         customMarkdown: undefined,
-        sections: [
-          {
-            title: '5. Team Escalation Policy',
-            description: 'Billing tickets over $2,000 require daily triage.',
-            example: 'Project = "BILLING" AND Amount >= 2000 ORDER BY Amount DESC'
-          }
-        ]
+        customHtml: undefined
+      });
+    } else {
+      this.api?.configureHelp({
+        visible: this.helpVisible(),
+        title: mode === 'replace' ? 'Team Query Guide (Custom Markdown)' : 'PrismQL + Team Rules',
+        mode,
+        customMarkdown:
+          '## Team Filtering Rules\n- Always keep `Project` filtered.\n- Use `"Created Date" BETWEEN (TODAY - 7) AND TODAY` for weekly reports.'
       });
     }
-    this.apiLog.set(`configureHelp(): ${next}`);
+    this.apiLog.set(`configureHelp({ mode: '${mode}' })`);
   }
 
   toggleHelpVisible(): void {
     const next = !this.helpVisible();
     this.helpVisible.set(next);
-    this.editorApi?.configureHelp({ visible: next });
+    this.api?.configureHelp({ visible: next });
+    this.apiLog.set(`configureHelp({ visible: ${next} })`);
   }
 
-  private evaluateMappedQuery(mapped: string, rows: DemoTicket[]): DemoTicket[] {
-    const engine = new PrismQlEngine(this.loadedFields());
-    const tokens = engine.tokenize(mapped);
-    const orderIdx = tokens.findIndex(t => t.type === 'WORD' && t.value.toUpperCase() === 'ORDER');
-    const filterTokens = orderIdx >= 0 ? tokens.slice(0, orderIdx) : tokens;
-    const orderTokens = orderIdx >= 0 ? tokens.slice(orderIdx + 2) : [];
+  toggleCustomButtons(): void {
+    const next = !this.customButtons();
+    this.customButtons.set(next);
 
-    let filtered = rows;
-    if (filterTokens.length > 0) {
-      filtered = rows.filter(row => {
-        let idx = 0;
-        const parseOr = (): boolean => {
-          let left = parseAnd();
-          while (filterTokens[idx]?.value.toUpperCase() === 'OR') { idx++; left = left || parseAnd(); }
-          return left;
-        };
-        const parseAnd = (): boolean => {
-          let left = parsePrimary();
-          while (filterTokens[idx]?.value.toUpperCase() === 'AND') { idx++; left = left && parsePrimary(); }
-          return left;
-        };
-        const parsePrimary = (): boolean => {
-          if (filterTokens[idx]?.type === 'LPAREN') {
-            idx++;
-            const r = parseOr();
-            if (filterTokens[idx]?.type === 'RPAREN') idx++;
-            return r;
-          }
-          const fieldTok = filterTokens[idx++];
-          const opTok = filterTokens[idx++];
-          if (!fieldTok || !opTok) return true;
-          const colId = fieldTok.value.includes('.') ? fieldTok.value.split('.').pop()! : fieldTok.value;
-          const rowVal = (row as unknown as Record<string, string | number>)[colId];
-          const op = opTok.value.toUpperCase();
+    if (next) {
+      const svgUri = (path: string, stroke = '#ffffff') =>
+        `data:image/svg+xml;utf8,${encodeURIComponent(
+          `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="${stroke}" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">${path}</svg>`
+        )}`;
 
-          if (op === 'IN' || op === 'NOT IN') {
-            const list: string[] = [];
-            if (filterTokens[idx]?.type === 'LPAREN') idx++;
-            while (idx < filterTokens.length && filterTokens[idx].type !== 'RPAREN') {
-              if (filterTokens[idx].type !== 'COMMA') list.push(filterTokens[idx].value.toLowerCase());
-              idx++;
-            }
-            if (filterTokens[idx]?.type === 'RPAREN') idx++;
-            const matched = list.includes(String(rowVal).toLowerCase());
-            return op === 'IN' ? matched : !matched;
-          }
-          if (op === 'BETWEEN') {
-            const startVal = filterTokens[idx++]?.value ?? '';
-            if (filterTokens[idx]?.value.toUpperCase() === 'AND') idx++;
-            const endVal = filterTokens[idx++]?.value ?? '';
-            const s = String(rowVal);
-            return s >= startVal && s <= endVal;
-          }
-          const valTok = filterTokens[idx++];
-          if (!valTok) return true;
-          if (typeof rowVal === 'number') {
-            const num = Number(valTok.value);
-            if (op === '=') return rowVal === num;
-            if (op === '!=') return rowVal !== num;
-            if (op === '>') return rowVal > num;
-            if (op === '>=') return rowVal >= num;
-            if (op === '<') return rowVal < num;
-            if (op === '<=') return rowVal <= num;
-            return true;
-          }
-          const a = String(rowVal).toLowerCase();
-          const b = valTok.value.toLowerCase();
-          if (op === '=') return a === b;
-          if (op === '!=') return a !== b;
-          if (op === '~') return a.includes(b);
-          if (op === '!~') return !a.includes(b);
-          return true;
-        };
-        try { return parseOr(); } catch { return true; }
-      });
-    }
-
-    if (orderTokens.length > 0) {
-      const specs: Array<{ colId: string; dir: 1 | -1 }> = [];
-      let i = 0;
-      while (i < orderTokens.length) {
-        const fTok = orderTokens[i++];
-        if (!fTok || fTok.type === 'COMMA') continue;
-        const colId = fTok.value.includes('.') ? fTok.value.split('.').pop()! : fTok.value;
-        let dir: 1 | -1 = 1;
-        const next = orderTokens[i];
-        if (next?.type === 'WORD' && ['ASC', 'DESC'].includes(next.value.toUpperCase())) {
-          dir = next.value.toUpperCase() === 'DESC' ? -1 : 1;
-          i++;
+      this.api?.configureButtons({
+        help: {
+          label: 'Guide',
+          iconUrl: svgUri('<circle cx="12" cy="12" r="10"/><line x1="12" y1="16" x2="12" y2="12"/><line x1="12" y1="8" x2="12.01" y2="8"/>', '#4338ca'),
+          buttonStyle: { background: '#eef2ff', color: '#4338ca', borderColor: '#c7d2fe', borderRadius: '8px', padding: '0 10px' }
+        },
+        reset: {
+          label: 'Clear',
+          iconUrl: svgUri('<polyline points="1 4 1 10 7 10"/><path d="M3.51 15a9 9 0 1 0 2.13-9.36L1 10"/>', '#991b1b'),
+          buttonStyle: { background: '#fef2f2', color: '#991b1b', borderColor: '#fecaca', borderRadius: '9999px' }
+        },
+        search: {
+          label: 'Run',
+          iconUrl: svgUri('<circle cx="11" cy="11" r="8"/><line x1="21" y1="21" x2="16.65" y2="16.65"/>', '#ffffff'),
+          buttonStyle: { background: 'linear-gradient(135deg, #4f46e5, #0ea5e9)', color: '#ffffff', borderRadius: '9999px', padding: '6px 16px' }
+        },
+        presetsDropdown: {
+          label: 'Views',
+          iconUrl: svgUri('<polygon points="12 2 15.09 8.26 22 9.27 17 14.14 18.18 21.02 12 17.77 5.82 21.02 7 14.14 2 9.27 8.91 8.26 12 2"/>', '#b45309'),
+          buttonStyle: { background: '#fffbeb', color: '#92400e', borderColor: '#fde68a' }
+        },
+        savePreset: {
+          label: 'Pin',
+          iconUrl: svgUri('<path d="M19 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11l5 5v11a2 2 0 0 1-2 2z"/>', '#065f46'),
+          buttonStyle: { background: '#ecfdf5', color: '#065f46', borderColor: '#a7f3d0' }
         }
-        specs.push({ colId, dir });
-      }
-      filtered = [...filtered].sort((a, b) => {
-        for (const spec of specs) {
-          const av = (a as unknown as Record<string, string | number>)[spec.colId];
-          const bv = (b as unknown as Record<string, string | number>)[spec.colId];
-          if (av < bv) return -1 * spec.dir;
-          if (av > bv) return 1 * spec.dir;
-        }
-        return 0;
       });
+      this.apiLog.set('configureButtons(): Applied custom icons, labels & styles to all 5 buttons.');
+    } else {
+      this.api?.configureButtons({
+        help: { label: undefined, iconUrl: undefined, buttonStyle: undefined },
+        reset: { label: 'Reset', iconUrl: undefined, buttonStyle: undefined },
+        search: { label: 'Search', iconUrl: undefined, buttonStyle: undefined },
+        presetsDropdown: { label: undefined, iconUrl: undefined, buttonStyle: undefined },
+        savePreset: { label: undefined, iconUrl: undefined, buttonStyle: undefined }
+      });
+      this.apiLog.set('configureButtons(): Restored default PrismQL buttons.');
     }
-    return filtered;
   }
+
+  insertLongQuery(): void {
+    this.api?.setQuery(
+      'Project = "CORE" AND Status IN ("Open", "In Progress", "Resolved") AND "Ticket Code" = "CORE-104" AND Amount >= 250 AND "Created Date" BETWEEN (TODAY - 30) AND TODAY ORDER BY Amount DESC, "Created Date" ASC'
+    );
+    this.apiLog.set('Inserted a long multi-clause query to showcase automatic wrapping & expansion.');
+  }
+
+
+  
 }
