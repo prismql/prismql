@@ -4,9 +4,9 @@ on:
   push:
     branches: ["main"]
     paths:
-      - "prisql_demo/**"
+      - "prismql_demo/**"
       - ".github/workflows/deploy-demo.yml"
-  workflow_dispatch: # Allows manual trigger from the Actions tab
+  workflow_dispatch:
 
 permissions:
   contents: read
@@ -22,7 +22,7 @@ jobs:
     runs-on: ubuntu-latest
     defaults:
       run:
-        working-directory: prisql_demo
+        working-directory: prismql_demo
     steps:
       - name: Checkout repository
         uses: actions/checkout@v4
@@ -31,39 +31,38 @@ jobs:
         uses: actions/setup-node@v4
         with:
           node-version: 20
-          cache: "npm"
-          cache-dependency-path: prisql_demo/package-lock.json
+
+      - name: Setup GitHub Pages
+        id: pages
+        uses: actions/configure-pages@v5
 
       - name: Install dependencies
-        run: npm ci
-
-      - name: Build Angular demo for GitHub Pages
         run: |
-          if [ "${{ github.event.repository.name }}" = "${{ github.repository_owner }}.github.io" ]; then
+          if [ -f package-lock.json ]; then
+            npm ci
+          else
+            npm install
+          fi
+
+      - name: Build Angular demo
+        run: |
+          BASE_PATH="${{ steps.pages.outputs.base_path }}"
+          if [ -z "$BASE_PATH" ] || [ "$BASE_PATH" = "/" ]; then
             BASE_HREF="/"
           else
-            BASE_HREF="/${{ github.event.repository.name }}/"
+            BASE_HREF="${BASE_PATH}/"
           fi
           npx ng build --configuration production --base-href "$BASE_HREF"
 
-      - name: Locate build output and prepare Pages files
-        id: locate
+      - name: Prepare GitHub Pages output
         run: |
-          INDEX_PATH=$(find dist -name "index.html" | head -n 1)
-          if [ -z "$INDEX_PATH" ]; then
-            echo "Error: Could not find index.html under prisql_demo/dist"
-            exit 1
-          fi
-          OUT_DIR=$(dirname "$INDEX_PATH")
-          echo "Detected Angular output folder: prisql_demo/$OUT_DIR"
-          cp "$OUT_DIR/index.html" "$OUT_DIR/404.html"
-          touch "$OUT_DIR/.nojekyll"
-          echo "out_dir=prisql_demo/$OUT_DIR" >> "$GITHUB_OUTPUT"
+          cp dist/prismql-demo/browser/index.html dist/prismql-demo/browser/404.html
+          touch dist/prismql-demo/browser/.nojekyll
 
       - name: Upload Pages artifact
         uses: actions/upload-pages-artifact@v3
         with:
-          path: ${{ steps.locate.outputs.out_dir }}
+          path: prismql_demo/dist/prismql-demo/browser
 
   deploy:
     environment:
