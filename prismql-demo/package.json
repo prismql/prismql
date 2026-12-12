@@ -15,7 +15,7 @@
     "@angular/forms": "^22.3.0",
     "@angular/platform-browser": "^22.3.0",
     "@angular/platform-browser-dynamic": "^22.3.0",
-    "@prismql/angular": "file:../dist/prismql/prismql-angular-1.0.0.tgz",
+    "@prismql/angular": "file:../dist/prismql/prismql-angular-1.1.1.tgz",
     "rxjs": "~7.8.0",
     "tslib": "^2.6.0",
     "zone.js": "~0.15.0"

@@ -1,41 +1,322 @@
-*, *::before, *::after { box-sizing: border-box; }
-html, body { height: 100%; margin: 0; background: #f8fafc; color: #0f172a; font-family: ui-sans-serif, system-ui, -apple-system, sans-serif; }
+*,
+*::before,
+*::after {
+  box-sizing: border-box;
+}
 
-prismql-editor.theme-dark {
+html,
+body {
+  height: 100%;
+  margin: 0;
+  background: #f8fafc;
+  color: #0f172a;
+  font-family: ui-sans-serif, system-ui, -apple-system, sans-serif;
+}
+
+prismql-editor.theme-dark .demo-shell {
+  min-height: 100vh;
+  padding: 28px 16px;
+}
+
+.demo-container {
+  max-width: 1024px;
+  margin: 0 auto;
+  display: flex;
+  flex-direction: column;
+  gap: 18px;
+}
+
+.demo-brand {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.demo-brand h1 {
+  margin: 0;
+  font-size: 22px;
+  font-weight: 800;
+}
+
+.demo-logo {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 32px;
+  height: 32px;
+  border-radius: 8px;
+  background: linear-gradient(135deg, #4f46e5, #0ea5e9);
+  color: #fff;
+  font-weight: 800;
+}
+
+.demo-pill {
+  padding: 2px 8px;
+  border-radius: 9999px;
+  background: #eef2ff;
+  color: #4338ca;
+  font-size: 11px;
+  font-weight: 600;
+  border: 1px solid #c7d2fe;
+}
+
+.demo-subtitle {
+  margin: 4px 0 0;
+  font-size: 13px;
+  color: #475569;
+}
+
+.demo-toolbar {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12px;
+  align-items: center;
+  padding: 12px 14px;
+  background: #fff;
+  border: 1px solid #e2e8f0;
+  border-radius: 12px;
+}
+
+.demo-group {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-wrap: wrap;
+}
+
+.demo-label {
+  font-size: 11px;
+  font-weight: 700;
+  text-transform: uppercase;
+  color: #64748b;
+}
+
+.chip {
+  padding: 4px 9px;
+  border-radius: 6px;
+  border: 1px solid #cbd5e1;
+  background: #f8fafc;
+  color: #334155;
+  font-size: 11px;
+  font-weight: 600;
+  text-transform: capitalize;
+  cursor: pointer;
+}
+
+.chip--on {
+  background: #eef2ff;
+  border-color: #6366f1;
+  color: #4338ca;
+}
+
+.primary-btn {
+  padding: 7px 14px;
+  border-radius: 8px;
+  border: none;
+  background: #2563eb;
+  color: #fff;
+  font-size: 12px;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.primary-btn:hover {
+  background: #1d4ed8;
+}
+
+.demo-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 14px;
+}
+
+@media (max-width: 720px) {
+  .demo-grid {
+    grid-template-columns: 1fr;
+  }
+}
+
+.card {
+  padding: 14px;
+  background: #fff;
+  border: 1px solid #e2e8f0;
+  border-radius: 12px;
+}
+
+.kicker {
+  font-size: 11px;
+  font-weight: 700;
+  text-transform: uppercase;
+  color: #64748b;
+  margin-bottom: 8px;
+}
+
+.code {
+  margin: 0;
+  padding: 10px 12px;
+  border-radius: 8px;
+  background: #f1f5f9;
+  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  font-size: 12px;
+  white-space: pre-wrap;
+  word-break: break-word;
+}
+
+.code--dark {
+  background: #0f172a;
+  color: #6ee7b7;
+}
+
+.utc-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+
+.utc-title {
+  margin: 0;
+  font-size: 14px;
+  font-weight: 700;
+}
+
+.utc-sub {
+  margin: 2px 0 0;
+  font-size: 12px;
+  color: #64748b;
+}
+
+.utc-list {
+  margin-top: 12px;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.utc-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  padding: 7px 10px;
+  border-radius: 8px;
+  font-size: 12px;
+}
+
+.utc-pass {
+  background: #ecfdf5;
+  border: 1px solid #a7f3d0;
+}
+
+.utc-fail {
+  background: #fef2f2;
+  border: 1px solid #fecaca;
+}
+
+.utc-badge {
+  padding: 1px 6px;
+  border-radius: 4px;
+  font-size: 10px;
+  font-weight: 800;
+  background: #059669;
+  color: #fff;
+}
+
+.utc-fail .utc-badge {
+  background: #dc2626;
+}
+
+.utc-api {
+  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  font-size: 11px;
+  color: #4338ca;
+}
+
+.utc-detail {
+  margin-left: auto;
+  font-size: 11px;
+  color: #475569;
+}
+
+.theme-dark prismql-editor {
   --prismql-bg: #0f172a;
   --prismql-text: #f8fafc;
   --prismql-border: #334155;
-  --prismql-focus-border: #38bdf8;
-  --prismql-focus-ring: rgba(56, 189, 248, 0.25);
+  --prismql-focus-border: #60a5fa;
+  --prismql-focus-ring: rgba(96, 165, 250, 0.25);
   --prismql-popover-bg: #1e293b;
-  --prismql-popover-text: #f1f5f9;
+  --prismql-popover-text: #f8fafc;
   --prismql-popover-border: #334155;
   --prismql-btn-bg: #1e293b;
   --prismql-btn-text: #e2e8f0;
-  --prismql-btn-border: #475569;
-  --prismql-primary-bg: #0284c7;
+  --prismql-btn-border: #334155;
+  --prismql-primary-bg: #3b82f6;
+  --prismql-primary-text: #ffffff;
   --prismql-preset-bg: #1e293b;
   --prismql-preset-text: #e2e8f0;
-  --prismql-preset-border: #475569;
-  --prismql-tok-field: #60a5fa;
+  --prismql-preset-border: #334155;
+  --prismql-tok-field: #93c5fd;
   --prismql-tok-operator: #fbbf24;
-  --prismql-tok-string: #4ade80;
-  --prismql-tok-value: #2dd4bf;
-  --prismql-tok-keyword: #c084fc;
+  --prismql-tok-string: #86efac;
+  --prismql-tok-value: #5eead4;
+  --prismql-tok-keyword: #d8b4fe;
+  --prismql-tok-paren: #94a3b8;
 }
 
-prismql-editor.theme-emerald {
-  --prismql-bg: #ecfdf5;
+.theme-emerald prismql-editor {
+  --prismql-bg: #f0fdf4;
   --prismql-text: #064e3b;
-  --prismql-border: #6ee7b7;
-  --prismql-focus-border: #059669;
-  --prismql-focus-ring: rgba(5, 150, 105, 0.2);
-  --prismql-radius: 20px;
-  --prismql-btn-bg: #d1fae5;
+  --prismql-border: #86efac;
+  --prismql-focus-border: #10b981;
+  --prismql-focus-ring: rgba(16, 185, 129, 0.2);
+  --prismql-radius: 16px;
+  --prismql-popover-bg: #ffffff;
+  --prismql-popover-text: #064e3b;
+  --prismql-popover-border: #bbf7d0;
+  --prismql-btn-bg: #dcfce7;
   --prismql-btn-text: #065f46;
-  --prismql-btn-border: #6ee7b7;
+  --prismql-btn-border: #86efac;
   --prismql-primary-bg: #059669;
-  --prismql-preset-bg: #d1fae5;
+  --prismql-primary-text: #ffffff;
+  --prismql-preset-bg: #ecfdf5;
   --prismql-preset-text: #065f46;
-  --prismql-preset-border: #6ee7b7;
+  --prismql-preset-border: #86efac;
+  --prismql-tok-field: #047857;
 }
+
+.theme-light prismql-editor {
+  /* Editor input surface, text & focus ring */
+  --prismql-bg: #ffffff;
+  --prismql-text: #0f172a;
+  --prismql-border: #cbd5e1;
+  --prismql-focus-border: #3b82f6;
+  --prismql-focus-ring: rgba(59, 130, 246, 0.16);
+  --prismql-radius: 12px;
+
+  /* Dropdown, Date Picker & Help popovers */
+  --prismql-popover-bg: #ffffff;
+  --prismql-popover-text: #0f172a;
+  --prismql-popover-border: #e2e8f0;
+
+  /* Secondary action buttons (Help, Reset) */
+  --prismql-btn-bg: #f8fafc;
+  --prismql-btn-text: #334155;
+  --prismql-btn-border: #e2e8f0;
+
+  /* Primary action buttons (Search, Save) */
+  --prismql-primary-bg: #2563eb;
+  --prismql-primary-text: #ffffff;
+
+  /* Preset dropdown & Save Preset buttons */
+  --prismql-preset-bg: #ffffff;
+  --prismql-preset-text: #334155;
+  --prismql-preset-border: #cbd5e1;
+
+  /* Syntax highlighting tokens */
+  --prismql-tok-field: #1d4ed8;
+  --prismql-tok-operator: #b45309;
+  --prismql-tok-string: #15803d;
+  --prismql-tok-value: #0f766e;
+  --prismql-tok-keyword: #7e22ce;
+  --prismql-tok-paren: #64748b;

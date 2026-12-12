@@ -6,7 +6,6 @@ import {
   PrismQlHighlightCategory,
   PrismQlHighlightToken,
   PrismQlSuggestion,
-  PrismQlSuggestionResult,
   PrismQlSyntaxResult,
   PrismQlToken,
   isFieldMandatory
@@ -105,31 +104,21 @@ export class PrismQlEngine {
     return startIdx;
   }
 
-  formatValueSuggestions(field: PrismQlFieldConfig, raw: PrismQlSuggestionResult): PrismQlSuggestion[] {
-    return raw.map(item => {
-      const value = typeof item === 'string' ? item : item.value;
-      const label = typeof item === 'string' ? item : item.label || item.value;
-      const detail = typeof item === 'string' ? undefined : item.detail;
-      return {
-        label,
-        insertValue: field.type === 'number' ? value : this.quoteIfNeeded(value, true),
-        category: 'VALUE',
-        detail
-      };
-    });
-  }
-
   getSuggestions(input: string, cursorPos: number): {
     suggestions: PrismQlSuggestion[];
     replaceStart: number;
     replaceEnd: number;
     dateContext: PrismQlDatePickerContext | null;
-    asyncField: PrismQlFieldConfig | null;
-    searchText: string;
+    activeField?: PrismQlFieldConfig;
+    filterText: string;
+    isValueState: boolean;
   } {
     const allTokens = this.tokenize(input);
-    type S = 'FIELD' | 'OPERATOR' | 'VALUE' | 'BETWEEN_START' | 'BETWEEN_AND' | 'BETWEEN_END' | 'IN_OPEN' | 'IN_VALUE' | 'IN_SEP' | 'LOGIC' | 'ORDER_BY' | 'ORDER_FIELD' | 'ORDER_DIR' | 'ORDER_COMMA';
-    let state: S = 'FIELD';
+    type ParseState =
+      | 'FIELD' | 'OPERATOR' | 'VALUE' | 'BETWEEN_START' | 'BETWEEN_AND' | 'BETWEEN_END'
+      | 'IN_OPEN' | 'IN_VALUE' | 'IN_SEP' | 'LOGIC' | 'ORDER_BY' | 'ORDER_FIELD' | 'ORDER_DIR' | 'ORDER_COMMA';
+
+    let state: ParseState = 'FIELD';
     let currentField: PrismQlFieldConfig | undefined;
     let replaceStart = cursorPos;
     let replaceEnd = cursorPos;
@@ -141,16 +130,20 @@ export class PrismQlEngine {
       if (cursorPos < t.start) break;
 
       if ((state === 'VALUE' || state === 'BETWEEN_END') && currentField?.type === 'date') {
-        const endIdx = this.consumeDateExprIndex(allTokens, i);
-        if (cursorPos <= allTokens[endIdx].end) { replaceStart = t.start; replaceEnd = allTokens[endIdx].end; break; }
-        i = endIdx; state = 'LOGIC'; continue;
+        const exprEndIdx = this.consumeDateExprIndex(allTokens, i);
+        const exprEnd = allTokens[exprEndIdx].end;
+        if (cursorPos <= exprEnd) { replaceStart = t.start; replaceEnd = exprEnd; break; }
+        i = exprEndIdx;
+        state = 'LOGIC';
+        continue;
       }
 
       if (state === 'BETWEEN_START' && currentField?.type === 'date') {
         const startEndIdx = this.consumeDateExprIndex(allTokens, i);
-        if (cursorPos <= allTokens[startEndIdx].end) {
+        const startExprEnd = allTokens[startEndIdx].end;
+        if (cursorPos <= startExprEnd) {
           replaceStart = t.start;
-          let fullEnd = allTokens[startEndIdx].end;
+          let fullEnd = startExprEnd;
           const maybeAnd = allTokens[startEndIdx + 1];
           if (maybeAnd?.type === 'WORD' && maybeAnd.value.toUpperCase() === 'AND') {
             fullEnd = allTokens[startEndIdx + 2]
@@ -160,7 +153,9 @@ export class PrismQlEngine {
           replaceEnd = fullEnd;
           break;
         }
-        i = startEndIdx; state = 'BETWEEN_AND'; continue;
+        i = startEndIdx;
+        state = 'BETWEEN_AND';
+        continue;
       }
 
       const isStructural =
@@ -213,14 +208,15 @@ export class PrismQlEngine {
 
     let suggestions: PrismQlSuggestion[] = [];
     let dateContext: PrismQlDatePickerContext | null = null;
-    let asyncField: PrismQlFieldConfig | null = null;
+    const isValueState = state === 'VALUE' || state === 'IN_VALUE';
 
     if (state === 'FIELD' || state === 'ORDER_FIELD') {
       suggestions = this.fields
-        .filter(f =>
-          f.displayName.toLowerCase().includes(filterText) ||
-          f.columnId.toLowerCase().includes(filterText) ||
-          (f.entityName ? f.entityName.toLowerCase().includes(filterText) : false)
+        .filter(
+          f =>
+            f.displayName.toLowerCase().includes(filterText) ||
+            f.columnId.toLowerCase().includes(filterText) ||
+            (f.entityName ? f.entityName.toLowerCase().includes(filterText) : false)
         )
         .map(f => ({
           label: f.displayName,
@@ -237,48 +233,49 @@ export class PrismQlEngine {
           category: 'OPERATOR' as const,
           detail: currentField!.type === 'date' ? (op === '=' ? 'Equal' : 'Range') : 'Operator'
         }));
-    } else if ((state === 'VALUE' || state === 'BETWEEN_END') && currentField?.type === 'date') {
+    } else if (state === 'VALUE' && currentField?.type === 'date') {
       dateContext = { field: currentField, mode: 'single', replaceStart, replaceEnd };
     } else if (state === 'BETWEEN_START' && currentField?.type === 'date') {
       dateContext = { field: currentField, mode: 'range', replaceStart, replaceEnd };
     } else if (state === 'BETWEEN_AND') {
-      suggestions = [{ label: 'AND', insertValue: 'AND', category: 'LOGIC', detail: 'Range end' }];
-    } else if ((state === 'VALUE' || state === 'IN_VALUE') && currentField) {
-      asyncField = currentField;
-      if (currentField.suggestList?.length) {
-        suggestions = this.formatValueSuggestions(
-          currentField,
-          currentField.suggestList.filter(v => v.toLowerCase().includes(filterText))
-        );
-      }
+      suggestions = [{ label: 'AND', insertValue: 'AND', category: 'LOGIC' as const, detail: 'Range end' }];
+    } else if (state === 'BETWEEN_END' && currentField?.type === 'date') {
+      dateContext = { field: currentField, mode: 'single', replaceStart, replaceEnd };
+    } else if (isValueState && currentField?.suggestList?.length) {
+      suggestions = currentField.suggestList
+        .filter(v => v.toLowerCase().includes(filterText))
+        .map(v => ({
+          label: v,
+          insertValue: currentField!.type === 'number' ? v : this.quoteIfNeeded(v, true),
+          category: 'VALUE' as const
+        }));
     } else if (state === 'LOGIC') {
       const logicItems: PrismQlSuggestion[] = [
-        { label: 'AND', insertValue: 'AND', category: 'LOGIC' },
-        { label: 'OR', insertValue: 'OR', category: 'LOGIC' },
-        { label: 'ORDER BY', insertValue: 'ORDER BY', category: 'LOGIC', detail: 'Sort results' }
+        { label: 'AND', insertValue: 'AND', category: 'LOGIC' as const },
+        { label: 'OR', insertValue: 'OR', category: 'LOGIC' as const },
+        { label: 'ORDER BY', insertValue: 'ORDER BY', category: 'LOGIC' as const, detail: 'Sort results' }
       ];
       suggestions = logicItems.filter(k => k.label.toLowerCase().includes(filterText));
     } else if (state === 'ORDER_BY') {
-      suggestions = [{ label: 'BY', insertValue: 'BY', category: 'LOGIC' }];
+      suggestions = [{ label: 'BY', insertValue: 'BY', category: 'LOGIC' as const }];
     } else if (state === 'ORDER_DIR') {
       const sortItems: PrismQlSuggestion[] = [
-        { label: 'ASC', insertValue: 'ASC', category: 'SORT', detail: 'Ascending' },
-        { label: 'DESC', insertValue: 'DESC', category: 'SORT', detail: 'Descending' },
-        { label: ',', insertValue: ',', category: 'SORT', detail: 'Add another sort column' }
+        { label: 'ASC', insertValue: 'ASC', category: 'SORT' as const, detail: 'Ascending' },
+        { label: 'DESC', insertValue: 'DESC', category: 'SORT' as const, detail: 'Descending' },
+        { label: ',', insertValue: ',', category: 'SORT' as const, detail: 'Add sort column' }
       ];
       suggestions = sortItems.filter(k => k.label.toLowerCase().includes(filterText));
     } else if (state === 'ORDER_COMMA') {
-      suggestions = [{ label: ',', insertValue: ',', category: 'SORT', detail: 'Add another sort column' }];
+      suggestions = [{ label: ',', insertValue: ',', category: 'SORT' as const, detail: 'Add sort column' }];
     }
 
-    return { suggestions, replaceStart, replaceEnd, dateContext, asyncField, searchText: filterText };
+    return { suggestions, replaceStart, replaceEnd, dateContext, activeField: currentField, filterText, isValueState };
   }
 
   getHighlightTokens(input: string): PrismQlHighlightToken[] {
     const tokens = this.tokenize(input);
     const result: PrismQlHighlightToken[] = [];
-    type S = 'FIELD' | 'OPERATOR' | 'VALUE' | 'BETWEEN_START' | 'BETWEEN_AND' | 'BETWEEN_END' | 'IN_OPEN' | 'IN_VALUE' | 'IN_SEP' | 'LOGIC' | 'ORDER_BY' | 'ORDER_FIELD' | 'ORDER_DIR';
-    let state: S = 'FIELD';
+    let state = 'FIELD';
     let currentField: PrismQlFieldConfig | undefined;
 
     for (let i = 0; i < tokens.length; i++) {
@@ -292,12 +289,17 @@ export class PrismQlEngine {
         else if (state === 'IN_SEP' && t.type === 'COMMA') state = 'IN_VALUE';
         else if (state === 'IN_SEP' && t.type === 'RPAREN') state = 'LOGIC';
         else if (state === 'ORDER_DIR' && t.type === 'COMMA') state = 'ORDER_FIELD';
-        else if ((state === 'VALUE' || state === 'BETWEEN_START' || state === 'BETWEEN_END') && t.type === 'LPAREN' && currentField?.type === 'date') {
+        else if (
+          (state === 'VALUE' || state === 'BETWEEN_START' || state === 'BETWEEN_END') &&
+          t.type === 'LPAREN' &&
+          currentField?.type === 'date'
+        ) {
           const endIdx = this.consumeDateExprIndex(tokens, i);
           result.push({ start: t.start, end: t.end, category: 'paren' });
           for (let k = i + 1; k <= endIdx; k++) {
             const sub = tokens[k];
-            const subCat: PrismQlHighlightCategory = sub.type === 'RPAREN' ? 'paren' : /^TODAY/i.test(sub.value) ? 'keyword' : 'value';
+            const subCat: PrismQlHighlightCategory =
+              sub.type === 'RPAREN' ? 'paren' : /^TODAY/i.test(sub.value) ? 'keyword' : 'value';
             result.push({ start: sub.start, end: sub.end, category: subCat });
           }
           i = endIdx;
@@ -335,15 +337,15 @@ export class PrismQlEngine {
       } else if (state === 'LOGIC') {
         if (upper === 'AND' || upper === 'OR') { category = 'keyword'; state = 'FIELD'; currentField = undefined; }
         else if (upper === 'ORDER') { category = 'keyword'; state = 'ORDER_BY'; currentField = undefined; }
-      } else if (state === 'ORDER_BY') {
-        if (upper === 'BY') { category = 'keyword'; state = 'ORDER_FIELD'; }
+      } else if (state === 'ORDER_BY' && upper === 'BY') {
+        category = 'keyword';
+        state = 'ORDER_FIELD';
       } else if (state === 'ORDER_FIELD') {
         category = this.fieldMap.has(t.value.toLowerCase()) ? 'field' : 'plain';
         state = 'ORDER_DIR';
-      } else if (state === 'ORDER_DIR') {
-        if (upper === 'ASC' || upper === 'DESC') category = 'keyword';
+      } else if (state === 'ORDER_DIR' && (upper === 'ASC' || upper === 'DESC')) {
+        category = 'keyword';
       }
-
       result.push({ start: t.start, end: t.end, category });
     }
     return result;
@@ -377,16 +379,11 @@ export class PrismQlEngine {
       }
 
       if (endIdx >= tokens.length) endIdx = tokens.length - 1;
-      const clauseEndToken = tokens[endIdx];
-      const prevToken = tokens[i - 1];
-      const nextToken = tokens[endIdx + 1];
-      const prevIsLogic = prevToken?.type === 'WORD' && ['AND', 'OR'].includes(prevToken.value.toUpperCase());
-      const nextIsLogic = nextToken?.type === 'WORD' && ['AND', 'OR'].includes(nextToken.value.toUpperCase());
-
-      let removeStart = t.start;
-      let removeEnd = clauseEndToken.end;
-      if (prevIsLogic) removeStart = prevToken.start;
-      else if (nextIsLogic) removeEnd = nextToken.end;
+      const endTok = tokens[endIdx];
+      const prev = tokens[i - 1];
+      const next = tokens[endIdx + 1];
+      const prevLogic = prev?.type === 'WORD' && ['AND', 'OR'].includes(prev.value.toUpperCase());
+      const nextLogic = next?.type === 'WORD' && ['AND', 'OR'].includes(next.value.toUpperCase());
 
       clauses.push({
         index: clauses.length,
@@ -394,9 +391,9 @@ export class PrismQlEngine {
         fieldStart: t.start,
         fieldEnd: t.end,
         clauseStart: t.start,
-        clauseEnd: clauseEndToken.end,
-        removeStart,
-        removeEnd,
+        clauseEnd: endTok.end,
+        removeStart: prevLogic ? prev.start : t.start,
+        removeEnd: !prevLogic && nextLogic ? next.end : endTok.end,
         removable: !isFieldMandatory(field)
       });
       i = endIdx;

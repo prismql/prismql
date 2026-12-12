@@ -20,9 +20,7 @@ export class PrismQlSyntaxValidator {
     for (const f of fields) {
       this.fieldMap.set(f.displayName.toLowerCase(), f);
       this.fieldMap.set(f.columnId.toLowerCase(), f);
-      if (f.entityName) {
-        this.fieldMap.set(`${f.entityName}.${f.columnId}`.toLowerCase(), f);
-      }
+      if (f.entityName) this.fieldMap.set(`${f.entityName}.${f.columnId}`.toLowerCase(), f);
     }
   }
 
@@ -62,7 +60,7 @@ export class PrismQlSyntaxValidator {
   private parseOrExpr(tokens: PrismQlToken[]): void {
     this.parseAndExpr(tokens);
     while (this.matchKeyword(tokens, 'OR')) {
-      if (this.isAtEnd(tokens)) {
+      if (this.pos >= tokens.length) {
         const prev = tokens[this.pos - 1];
         this.addError('Expected a clause after "OR".', prev.start, prev.end);
         return;
@@ -74,7 +72,7 @@ export class PrismQlSyntaxValidator {
   private parseAndExpr(tokens: PrismQlToken[]): void {
     this.parsePrimary(tokens);
     while (this.matchKeyword(tokens, 'AND')) {
-      if (this.isAtEnd(tokens)) {
+      if (this.pos >= tokens.length) {
         const prev = tokens[this.pos - 1];
         this.addError('Expected a clause after "AND".', prev.start, prev.end);
         return;
@@ -138,7 +136,7 @@ export class PrismQlSyntaxValidator {
       return;
     }
     if (field && !allowedOps.includes(op)) {
-      this.addError(`Operator "${op}" is not valid for ${field.type} field "${field.displayName}". Allowed: ${allowedOps.join(', ')}.`, opToken.start, opToken.end);
+      this.addError(`Operator "${op}" is not valid for ${field.type} field "${field.displayName}".`, opToken.start, opToken.end);
     }
     this.pos++;
 
@@ -181,22 +179,22 @@ export class PrismQlSyntaxValidator {
         return { resolved: core.resolved, start: open.start, end: core.end };
       }
       this.pos++;
-      if (core.resolved) {
-        this.replacements.push({ start: open.start, end: close.end, text: `"${core.resolved}"` });
-      }
+      if (core.resolved) this.replacements.push({ start: open.start, end: close.end, text: `"${core.resolved}"` });
       return { resolved: core.resolved, start: open.start, end: close.end };
     }
     if (tok.type === 'WORD' && /^TODAY([+-].*)?$/i.test(tok.value)) {
       const core = this.parseTodayCore(tokens, prevToken);
-      if (core?.resolved) {
-        this.replacements.push({ start: core.start, end: core.end, text: `"${core.resolved}"` });
-      }
+      if (core?.resolved) this.replacements.push({ start: core.start, end: core.end, text: `"${core.resolved}"` });
       return core;
     }
     if (tok.type === 'WORD' || tok.type === 'QUOTED') {
       this.pos++;
       if (!isValidIsoDate(tok.value)) {
-        this.addError(`"${tok.value}" must be a valid date (YYYY-MM-DD) or TODAY expression${field ? ` for "${field.displayName}"` : ''}.`, tok.start, tok.end);
+        this.addError(
+          `"${tok.value}" must be a valid date (YYYY-MM-DD) or TODAY expression${field ? ` for "${field.displayName}"` : ''}.`,
+          tok.start,
+          tok.end
+        );
         return { resolved: null, start: tok.start, end: tok.end };
       }
       return { resolved: tok.value, start: tok.start, end: tok.end };
@@ -207,77 +205,64 @@ export class PrismQlSyntaxValidator {
   }
 
   private parseTodayCore(tokens: PrismQlToken[], prevToken: PrismQlToken): { resolved: string | null; start: number; end: number } | null {
-    const todayTok = tokens[this.pos];
-    if (!todayTok || todayTok.type !== 'WORD') {
-      this.addError(`Expected "TODAY", got "${todayTok?.raw ?? 'end of query'}".`, todayTok?.start ?? prevToken.end, todayTok?.end ?? prevToken.end);
+    const tok = tokens[this.pos];
+    if (!tok || tok.type !== 'WORD') {
+      this.addError(`Expected "TODAY", got "${tok?.raw ?? 'end of query'}".`, tok?.start ?? prevToken.end, tok?.end ?? prevToken.end);
       return null;
     }
-    const val = todayTok.value;
-    const compactMatch = /^TODAY([+-])(\d+)$/i.exec(val);
-    if (compactMatch) {
+    const compact = /^TODAY([+-])(\d+)$/i.exec(tok.value);
+    if (compact) {
       this.pos++;
-      return {
-        resolved: resolveTodayOffset((compactMatch[1] === '-' ? -1 : 1) * Number(compactMatch[2])),
-        start: todayTok.start,
-        end: todayTok.end
-      };
+      return { resolved: resolveTodayOffset((compact[1] === '-' ? -1 : 1) * Number(compact[2])), start: tok.start, end: tok.end };
     }
-    const trailingMatch = /^TODAY([+-])$/i.exec(val);
-    if (trailingMatch) {
+    const trailing = /^TODAY([+-])$/i.exec(tok.value);
+    if (trailing) {
       this.pos++;
       const numTok = tokens[this.pos];
-      if (!numTok || numTok.type !== 'WORD' || !/^\d+$/.test(numTok.value)) {
-        this.addError(`Expected a whole number of days after "${todayTok.raw}".`, numTok?.start ?? todayTok.end, numTok?.end ?? todayTok.end);
-        return { resolved: null, start: todayTok.start, end: numTok?.end ?? todayTok.end };
+      if (!numTok || !/^\d+$/.test(numTok.value)) {
+        this.addError(`Expected a whole number of days after "${tok.raw}".`, numTok?.start ?? tok.end, numTok?.end ?? tok.end);
+        return { resolved: null, start: tok.start, end: numTok?.end ?? tok.end };
       }
       this.pos++;
-      return {
-        resolved: resolveTodayOffset((trailingMatch[1] === '-' ? -1 : 1) * Number(numTok.value)),
-        start: todayTok.start,
-        end: numTok.end
-      };
+      return { resolved: resolveTodayOffset((trailing[1] === '-' ? -1 : 1) * Number(numTok.value)), start: tok.start, end: numTok.end };
     }
-    if (val.toUpperCase() !== 'TODAY') {
-      this.addError(`Invalid TODAY expression "${todayTok.raw}".`, todayTok.start, todayTok.end);
+    if (tok.value.toUpperCase() !== 'TODAY') {
+      this.addError(`Invalid TODAY expression "${tok.raw}".`, tok.start, tok.end);
       this.pos++;
-      return { resolved: null, start: todayTok.start, end: todayTok.end };
+      return { resolved: null, start: tok.start, end: tok.end };
     }
     this.pos++;
     const next = tokens[this.pos];
     if (next?.type === 'WORD' && /^([+-])(\d+)$/.test(next.value)) {
       this.pos++;
-      return {
-        resolved: resolveTodayOffset((next.value[0] === '-' ? -1 : 1) * Number(next.value.slice(1))),
-        start: todayTok.start,
-        end: next.end
-      };
+      return { resolved: resolveTodayOffset((next.value[0] === '-' ? -1 : 1) * Number(next.value.slice(1))), start: tok.start, end: next.end };
     }
     if (next?.type === 'WORD' && (next.value === '+' || next.value === '-')) {
       const sign = next.value === '-' ? -1 : 1;
       this.pos++;
       const numTok = tokens[this.pos];
-      if (!numTok || numTok.type !== 'WORD' || !/^\d+$/.test(numTok.value)) {
+      if (!numTok || !/^\d+$/.test(numTok.value)) {
         this.addError(`Expected a whole number of days after "${next.value}".`, numTok?.start ?? next.end, numTok?.end ?? next.end);
-        return { resolved: null, start: todayTok.start, end: numTok?.end ?? next.end };
+        return { resolved: null, start: tok.start, end: numTok?.end ?? next.end };
       }
       this.pos++;
-      return { resolved: resolveTodayOffset(sign * Number(numTok.value)), start: todayTok.start, end: numTok.end };
+      return { resolved: resolveTodayOffset(sign * Number(numTok.value)), start: tok.start, end: numTok.end };
     }
-    return { resolved: resolveTodayOffset(0), start: todayTok.start, end: todayTok.end };
+    return { resolved: resolveTodayOffset(0), start: tok.start, end: tok.end };
   }
 
   private parseSingleValue(tokens: PrismQlToken[], field: PrismQlFieldConfig | undefined, prevToken: PrismQlToken): void {
-    const valToken = tokens[this.pos];
-    if (!valToken) {
+    const val = tokens[this.pos];
+    if (!val) {
       this.addError(`Expected a value after "${prevToken.raw}".`, prevToken.end, prevToken.end);
       return;
     }
-    if (valToken.type !== 'WORD' && valToken.type !== 'QUOTED') {
-      this.addError(`Expected a value, got "${valToken.raw}".`, valToken.start, valToken.end);
+    if (val.type !== 'WORD' && val.type !== 'QUOTED') {
+      this.addError(`Expected a value, got "${val.raw}".`, val.start, val.end);
       return;
     }
     this.pos++;
-    if (field) this.validateValue(field, valToken);
+    if (field) this.validateValue(field, val);
   }
 
   private parseInList(tokens: PrismQlToken[], field: PrismQlFieldConfig | undefined, opToken: PrismQlToken): void {
@@ -292,26 +277,18 @@ export class PrismQlSyntaxValidator {
       this.addError(`"${opToken.raw} ()" list cannot be empty.`, open.start, close.end);
       return;
     }
-    while (!this.isAtEnd(tokens)) {
-      const valToken = tokens[this.pos];
-      if (valToken.type !== 'WORD' && valToken.type !== 'QUOTED') {
-        this.addError(`Expected a value in list, got "${valToken.raw}".`, valToken.start, valToken.end);
+    while (this.pos < tokens.length) {
+      const val = tokens[this.pos];
+      if (val.type !== 'WORD' && val.type !== 'QUOTED') {
+        this.addError(`Expected a value in list, got "${val.raw}".`, val.start, val.end);
         return;
       }
       this.pos++;
-      if (field) this.validateValue(field, valToken);
+      if (field) this.validateValue(field, val);
       const next = tokens[this.pos];
-      if (next?.type === 'COMMA') {
-        this.pos++;
-        if (tokens[this.pos]?.type === 'RPAREN') {
-          this.addError('Trailing comma before ")" is not allowed.', next.start, next.end);
-          this.pos++;
-          return;
-        }
-        continue;
-      }
+      if (next?.type === 'COMMA') { this.pos++; continue; }
       if (next?.type === 'RPAREN') { this.pos++; return; }
-      this.addError(`Expected "," or ")" in list, got "${next?.raw ?? 'end of query'}".`, next?.start ?? valToken.end, next?.end ?? valToken.end);
+      this.addError('Expected "," or ")" in list.', next?.start ?? val.end, next?.end ?? val.end);
       return;
     }
     this.addError('Unclosed "(" in IN list.', open.start, open.end);
@@ -323,25 +300,20 @@ export class PrismQlSyntaxValidator {
       this.addError('Expected "BY" after "ORDER".', prev.start, prev.end);
       return;
     }
-    if (this.isAtEnd(tokens)) {
-      const prev = tokens[this.pos - 1];
-      this.addError('Expected a field name after "ORDER BY".', prev.end, prev.end);
-      return;
-    }
-    while (!this.isAtEnd(tokens)) {
-      const fieldToken = tokens[this.pos];
-      if (!fieldToken || (fieldToken.type !== 'WORD' && fieldToken.type !== 'QUOTED')) {
-        this.addError('Expected a field name in ORDER BY.', fieldToken?.start ?? 0, fieldToken?.end ?? 0);
+    while (this.pos < tokens.length) {
+      const fieldTok = tokens[this.pos];
+      if (!fieldTok || (fieldTok.type !== 'WORD' && fieldTok.type !== 'QUOTED')) {
+        this.addError('Expected a field name in ORDER BY.', fieldTok?.start ?? 0, fieldTok?.end ?? 0);
         return;
       }
       this.pos++;
-      const field = this.fieldMap.get(fieldToken.value.toLowerCase());
+      const field = this.fieldMap.get(fieldTok.value.toLowerCase());
       if (!field) {
-        this.addError(`Unknown field "${fieldToken.value}" in ORDER BY.`, fieldToken.start, fieldToken.end);
+        this.addError(`Unknown field "${fieldTok.value}" in ORDER BY.`, fieldTok.start, fieldTok.end);
       } else {
         this.replacements.push({
-          start: fieldToken.start,
-          end: fieldToken.end,
+          start: fieldTok.start,
+          end: fieldTok.end,
           text: field.entityName ? `${field.entityName}.${field.columnId}` : field.columnId
         });
       }
@@ -353,13 +325,12 @@ export class PrismQlSyntaxValidator {
   }
 
   private validateValue(field: PrismQlFieldConfig, token: PrismQlToken): void {
-    const val = token.value;
-    if (field.type === 'number' && !/^-?\d+(\.\d+)?$/.test(val)) {
-      this.addError(`"${val}" is not a valid number for "${field.displayName}".`, token.start, token.end);
+    if (field.type === 'number' && !/^-?\d+(\.\d+)?$/.test(token.value)) {
+      this.addError(`"${token.value}" is not a valid number for "${field.displayName}".`, token.start, token.end);
     } else if (field.type === 'string' && field.regex) {
       try {
-        if (!new RegExp(field.regex).test(val)) {
-          this.addError(field.regexErrorMessage || `"${val}" does not match required format for "${field.displayName}".`, token.start, token.end);
+        if (!new RegExp(field.regex).test(token.value)) {
+          this.addError(field.regexErrorMessage || `"${token.value}" does not match required format.`, token.start, token.end);
         }
       } catch {
         this.addError(`Invalid regex configured for "${field.displayName}".`, token.start, token.end);
@@ -367,12 +338,16 @@ export class PrismQlSyntaxValidator {
     }
   }
 
-  private matchKeyword(tokens: PrismQlToken[], kw: string): boolean {
+  private matchKeyword(tokens: PrismQlToken[], keyword: string): boolean {
     const t = tokens[this.pos];
-    if (t?.type === 'WORD' && t.value.toUpperCase() === kw) { this.pos++; return true; }
+    if (t?.type === 'WORD' && t.value.toUpperCase() === keyword) {
+      this.pos++;
+      return true;
+    }
     return false;
   }
 
-  private isAtEnd(tokens: PrismQlToken[]): boolean { return this.pos >= tokens.length; }
-  private addError(message: string, start: number, end: number): void { this.errors.push({ message, start, end }); }
+  private addError(message: string, start: number, end: number): void {
+    this.errors.push({ message, start, end });
+  }
 }
