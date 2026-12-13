@@ -1,0 +1,239 @@
+:root {
+  font-family: Inter, ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+  color: #172033;
+  background: #f4f7fb;
+}
+
+* { box-sizing: border-box; }
+body { margin: 0; background: #f4f7fb; }
+button { font: inherit; }
+
+.trading-shell {
+  min-height: 100vh;
+  padding: 18px 24px 36px;
+  background:
+    radial-gradient(circle at 88% 0%, rgba(37, 99, 235, 0.08), transparent 28rem),
+    #f4f7fb;
+}
+
+.topbar,
+.toolbar,
+.editor-card,
+.blotter-card,
+.summary-card {
+  background: rgba(255, 255, 255, 0.96);
+  border: 1px solid #dde4ee;
+  box-shadow: 0 8px 24px rgba(15, 23, 42, 0.05);
+}
+
+.topbar {
+  max-width: 1320px;
+  margin: 0 auto 12px;
+  min-height: 82px;
+  border-radius: 14px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 12px 18px;
+}
+
+.brand { display: flex; align-items: center; gap: 12px; }
+.brand-mark {
+  width: 46px;
+  height: 46px;
+  display: grid;
+  place-items: center;
+  border-radius: 12px;
+  background: linear-gradient(135deg, #0f172a, #2563eb);
+  color: #fff;
+  font-size: 21px;
+  font-weight: 800;
+}
+.brand h1, .section-heading h2 { margin: 2px 0 0; }
+.brand h1 { font-size: 21px; }
+.section-heading h2 { font-size: 17px; }
+.eyebrow {
+  margin: 0;
+  color: #667085;
+  font-size: 10px;
+  font-weight: 800;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+}
+
+.user-switcher { display: flex; align-items: flex-end; flex-direction: column; gap: 6px; }
+.user-list { display: flex; gap: 6px; }
+.user-chip {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  min-width: 118px;
+  border: 1px solid #dce3ec;
+  border-radius: 9px;
+  background: #fff;
+  color: #344054;
+  padding: 6px 8px;
+  cursor: pointer;
+  text-align: left;
+}
+.user-chip.active { border-color: #2563eb; background: #eff6ff; box-shadow: 0 0 0 2px rgba(37, 99, 235, 0.08); }
+.user-chip strong, .user-chip small { display: block; }
+.user-chip strong { font-size: 11px; }
+.user-chip small { margin-top: 1px; font-size: 9px; color: #667085; }
+.avatar {
+  width: 28px;
+  height: 28px;
+  border-radius: 50%;
+  display: grid;
+  place-items: center;
+  background: #0f172a;
+  color: #fff;
+  font-size: 9px;
+  font-weight: 800;
+}
+
+.toolbar,
+.editor-card,
+.blotter-card,
+.summary-grid {
+  max-width: 1320px;
+  margin-left: auto;
+  margin-right: auto;
+}
+.toolbar {
+  min-height: 52px;
+  border-radius: 12px;
+  margin-bottom: 12px;
+  padding: 8px 12px;
+  display: flex;
+  align-items: center;
+  gap: 18px;
+  flex-wrap: wrap;
+}
+.toolbar-group, .toolbar-actions { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
+.toolbar-actions { margin-left: auto; }
+.toolbar-label { color: #667085; font-size: 10px; font-weight: 800; text-transform: uppercase; }
+.chip {
+  border: 1px solid #d9e1ec;
+  border-radius: 7px;
+  background: #f8fafc;
+  color: #475467;
+  padding: 6px 9px;
+  font-size: 11px;
+  cursor: pointer;
+  text-transform: capitalize;
+}
+.chip.on { border-color: #2563eb; background: #eff6ff; color: #1d4ed8; }
+
+.editor-card, .blotter-card { border-radius: 14px; padding: 16px; margin-bottom: 12px; }
+.section-heading {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-bottom: 12px;
+}
+.server-pill, .count-pill {
+  border-radius: 999px;
+  padding: 5px 9px;
+  background: #ecfdf3;
+  border: 1px solid #abefc6;
+  color: #067647;
+  font-size: 10px;
+  font-weight: 800;
+}
+.count-pill { background: #eff6ff; border-color: #bfdbfe; color: #1d4ed8; }
+
+.summary-grid {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 12px;
+  margin-bottom: 12px;
+}
+.summary-card { min-height: 82px; border-radius: 12px; padding: 12px 14px; }
+.summary-card p { margin: 0 0 8px; color: #667085; font-size: 10px; font-weight: 800; text-transform: uppercase; }
+.summary-card code {
+  display: block;
+  min-height: 36px;
+  overflow-wrap: anywhere;
+  color: #344054;
+  font-size: 11px;
+  line-height: 1.55;
+  white-space: pre-wrap;
+}
+
+.table-wrap { overflow-x: auto; }
+table { width: 100%; border-collapse: collapse; font-size: 12px; }
+th {
+  background: #f8fafc;
+  color: #667085;
+  font-size: 9px;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  text-align: left;
+  border-bottom: 1px solid #e6ebf2;
+  padding: 9px 10px;
+}
+td { border-bottom: 1px solid #edf1f6; padding: 11px 10px; color: #344054; }
+tbody tr:hover { background: #fafcff; }
+.side, .status {
+  display: inline-block;
+  border-radius: 999px;
+  padding: 3px 7px;
+  font-size: 10px;
+  font-weight: 800;
+}
+.side.buy { background: #ecfdf3; color: #067647; }
+.side.sell { background: #fff1f2; color: #c01048; }
+.status.filled { background: #ecfdf3; color: #067647; }
+.status.pending { background: #fffaeb; color: #b54708; }
+.status.cancelled { background: #f2f4f7; color: #475467; }
+.empty { text-align: center; color: #98a2b3; padding: 30px; }
+
+.theme-dark prismql-editor,
+.theme-dark {
+  --prismql-bg: #0f172a;
+  --prismql-text: #f8fafc;
+  --prismql-border: #334155;
+  --prismql-popover-bg: #1e293b;
+  --prismql-popover-text: #f8fafc;
+  --prismql-popover-border: #334155;
+  --prismql-primary-bg: #3b82f6;
+  --prismql-primary-text: #ffffff;
+  --prismql-tok-field: #93c5fd;
+  --prismql-tok-operator: #fbbf24;
+  --prismql-tok-string: #86efac;
+  --prismql-tok-value: #5eead4;
+  --prismql-tok-keyword: #d8b4fe;
+}
+.theme-dark { background: #07111f; color: #e2e8f0; }
+.theme-dark .topbar, .theme-dark .toolbar, .theme-dark .editor-card,
+.theme-dark .blotter-card, .theme-dark .summary-card {
+  background: #0f172a;
+  border-color: #334155;
+  color: #e2e8f0;
+}
+.theme-dark .user-chip, .theme-dark .chip { background: #1e293b; border-color: #334155; color: #e2e8f0; }
+.theme-dark th { background: #172033; color: #94a3b8; border-color: #334155; }
+.theme-dark td { border-color: #253247; color: #cbd5e1; }
+
+.theme-emerald prismql-editor {
+  --prismql-primary-bg: #047857;
+  --prismql-focus-border: #10b981;
+  --prismql-focus-ring: rgba(16, 185, 129, 0.18);
+  --prismql-tok-field: #047857;
+  --prismql-tok-string: #15803d;
+}
+
+@media (max-width: 900px) {
+  .topbar { align-items: flex-start; gap: 12px; }
+  .user-switcher { align-items: flex-start; }
+  .user-list { flex-wrap: wrap; }
+  .summary-grid { grid-template-columns: 1fr; }
+  .toolbar-actions { width: 100%; margin-left: 0; }
+}
+
+@media (max-width: 620px) {
+  .trading-shell { padding: 10px; }
+  .topbar { flex-direction: column; }
+  .user-chip { min-width: 108px; }
+}

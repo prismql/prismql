@@ -300,6 +300,7 @@ export class PrismQlSyntaxValidator {
       this.addError('Expected "BY" after "ORDER".', prev.start, prev.end);
       return;
     }
+    const usedSortFields = new Set<string>();
     while (this.pos < tokens.length) {
       const fieldTok = tokens[this.pos];
       if (!fieldTok || (fieldTok.type !== 'WORD' && fieldTok.type !== 'QUOTED')) {
@@ -310,7 +311,16 @@ export class PrismQlSyntaxValidator {
       const field = this.fieldMap.get(fieldTok.value.toLowerCase());
       if (!field) {
         this.addError(`Unknown field "${fieldTok.value}" in ORDER BY.`, fieldTok.start, fieldTok.end);
+      } else if (field.sortable === false) {
+        this.addError(`Field "${field.displayName}" is not sortable.`, fieldTok.start, fieldTok.end);
+      } else if (usedSortFields.has(field.columnId.toLowerCase())) {
+        this.addError(
+          `Field "${field.displayName}" cannot be used more than once in ORDER BY.`,
+          fieldTok.start,
+          fieldTok.end
+        );
       } else {
+        usedSortFields.add(field.columnId.toLowerCase());
         this.replacements.push({
           start: fieldTok.start,
           end: fieldTok.end,
@@ -318,7 +328,18 @@ export class PrismQlSyntaxValidator {
         });
       }
       const dir = tokens[this.pos];
-      if (dir?.type === 'WORD' && ['ASC', 'DESC'].includes(dir.value.toUpperCase())) this.pos++;
+      if (dir?.type === 'WORD') {
+        if (['ASC', 'DESC'].includes(dir.value.toUpperCase())) {
+          this.pos++;
+        } else if (tokens[this.pos]?.type !== 'COMMA') {
+          this.addError(
+            `Invalid sort direction "${dir.raw}" for field "${field?.displayName ?? fieldTok.value}".`,
+            dir.start,
+            dir.end
+          );
+          this.pos++;
+        }
+      }
       if (tokens[this.pos]?.type === 'COMMA') { this.pos++; continue; }
       break;
     }

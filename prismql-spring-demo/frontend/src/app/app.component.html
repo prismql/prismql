@@ -1,0 +1,145 @@
+<main [class]="'trading-shell theme-' + theme()">
+  <header class="topbar">
+    <div class="brand">
+      <span class="brand-mark">P</span>
+      <div>
+        <p class="eyebrow">Execution workspace</p>
+        <h1>PrismQL Trading Desk</h1>
+      </div>
+    </div>
+
+    <div class="user-switcher">
+      <span class="eyebrow">Current user</span>
+      <div class="user-list">
+        @for (user of users(); track user.id) {
+          <button
+            type="button"
+            class="user-chip"
+            [class.active]="currentUser()?.id === user.id"
+            (click)="switchUser(user)"
+            [title]="user.role">
+            <span class="avatar">{{ user.initials }}</span>
+            <span>
+              <strong>{{ user.name }}</strong>
+              <small>{{ user.role }}</small>
+            </span>
+          </button>
+        }
+      </div>
+    </div>
+  </header>
+
+  <section class="toolbar">
+    <div class="toolbar-group">
+      <span class="toolbar-label">Theme</span>
+      @for (option of ['light', 'dark', 'emerald']; track option) {
+        <button type="button"
+          class="chip"
+          [class.on]="theme() === option"
+          (click)="theme.set($any(option))">{{ option }}</button>
+      }
+    </div>
+    <div class="toolbar-group">
+      <span class="toolbar-label">Preset position</span>
+      @for (position of placements; track position) {
+        <button type="button"
+          class="chip"
+          [class.on]="presetPlacement() === position"
+          (click)="setPresetPlacement(position)">{{ position }}</button>
+      }
+    </div>
+    <div class="toolbar-actions">
+      <button type="button" class="chip" (click)="toggleHelp()">{{ helpVisible() ? 'Hide Help' : 'Show Help' }}</button>
+      <button type="button" class="chip" [class.on]="customButtons()" (click)="toggleCustomButtons()">
+        {{ customButtons() ? 'Custom Buttons' : 'Default Buttons' }}
+      </button>
+      <button type="button" class="chip" (click)="insertExample()">Load Example</button>
+    </div>
+  </section>
+
+  <section class="editor-card">
+    <div class="section-heading">
+      <div>
+        <p class="eyebrow">PrismQL query</p>
+        <h2>Trade blotter filter</h2>
+      </div>
+      <span class="server-pill">Server parser enabled</span>
+    </div>
+    <prismql-editor
+      [fields]="fields()"
+      placeholder='Try: Account = "CORE" AND Status = "Filled"'
+      (ready)="onReady($event)"
+      (queryChange)="onQueryChange()"
+      (search)="onSearch($event)"
+      (presetApplied)="onPresetApplied($event)">
+    </prismql-editor>
+  </section>
+
+  <section class="summary-grid">
+    <article class="summary-card">
+      <p>Mapped Query</p>
+      <code>{{ mappedQuery() || '(not submitted)' }}</code>
+    </article>
+    <article class="summary-card">
+      <p>JPQL WHERE / Filter</p>
+      <code>{{ jpqlWhere() ? 'WHERE ' + jpqlWhere() : '(no filter)' }}</code>
+    </article>
+    <article class="summary-card">
+      <p>JPQL ORDER BY</p>
+      <code>{{ jpqlOrderBy() ? 'ORDER BY ' + jpqlOrderBy() : '(no sorting)' }}</code>
+    </article>
+    <article class="summary-card">
+      <p>Server Status</p>
+      <code>{{ serverMessage() }}</code>
+    </article>
+  </section>
+
+  <section class="blotter-card">
+    <div class="section-heading">
+      <div>
+        <p class="eyebrow">Live blotter</p>
+        <h2>Trades</h2>
+      </div>
+      <span class="count-pill">{{ trades().length }} records</span>
+    </div>
+    <div class="table-wrap">
+      <table>
+        <thead>
+          <tr>
+            <th>Symbol</th>
+            <th>Side</th>
+            <th>Status</th>
+            <th>Quantity</th>
+            <th>Price</th>
+            <th>Exchange</th>
+            <th>Strategy</th>
+            <th>Account</th>
+            <th>Trade Date</th>
+            <th>Comment</th>
+            <th>Description</th>
+          </tr>
+        </thead>
+        <tbody>
+          @for (trade of trades(); track trade.id) {
+            <tr>
+              <td><strong>{{ trade.symbol }}</strong></td>
+              <td><span [class]="trade.side === 'Buy' ? 'side buy' : 'side sell'">{{ trade.side }}</span></td>
+              <td><span [class]="'status ' + trade.status.toLowerCase()">{{ trade.status }}</span></td>
+              <td>{{ trade.quantity }}</td>
+              <td>${{ trade.price | number:'1.2-2' }}</td>
+              <td>{{ trade.exchange }}</td>
+              <td>{{ trade.strategy }}</td>
+              <td>{{ trade.account }}</td>
+              <td>{{ trade.tradeDate }}</td>
+              <td>{{ trade.commentText }}</td>
+              <td>{{ trade.descriptionText }}</td>
+            </tr>
+          }
+          @empty {
+            <tr><td colspan="11" class="empty">No trades match this query.</td></tr>
+          }
+        </tbody>
+      </table>
+    </div>
+  </section>
+</main>

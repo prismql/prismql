@@ -1,0 +1,92 @@
+name: Deploy PrismQL Spring Demo to Azure
+
+on:
+  push:
+    branches: ["main"]
+    paths:
+      - "prismql-spring-demo/**"
+      - "prismql_parser/**"
+      - "projects/prismql/**"
+      - "package-lock.json"
+      - "angular.json"
+      - ".github/workflows/prismql-spring-demo.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: prismql-spring-demo-azure
+  cancel-in-progress: true
+
+env:
+  AZURE_WEBAPP_NAME: prismql-spring-demo
+  JAVA_VERSION: "17"
+
+jobs:
+  build-and-deploy:
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Java
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: ${{ env.JAVA_VERSION }}
+          cache: maven
+          cache-dependency-path: |
+            prismql_parser/pom.xml
+            prismql-spring-demo/pom.xml
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: "24"
+          cache: npm
+          cache-dependency-path: |
+            package-lock.json
+            prismql-spring-demo/frontend/package-lock.json
+
+      - name: Install workspace dependencies
+        run: npm ci
+
+      - name: Build Angular PrismQL library
+        run: npx ng build prismql --configuration production
+
+      - name: Pack Angular PrismQL library
+        working-directory: dist/prismql
+        run: npm pack
+
+      - name: Install demo frontend dependencies
+        working-directory: prismql-spring-demo/frontend
+        run: npm ci
+
+      - name: Build Angular Spring demo frontend
+        working-directory: prismql-spring-demo/frontend
+        run: npm run build
+
+      - name: Install PrismQL parser
+        working-directory: prismql_parser
+        run: mvn install
+
+      - name: Package Spring demo
+        working-directory: prismql-spring-demo
+        run: mvn package
+
+      - name: Upload Spring JAR artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: prismql-spring-demo
+          path: prismql-spring-demo/target/*.jar
+          if-no-files-found: error
+          retention-days: 7
+
+      - name: Deploy to Azure App Service
+        uses: azure/webapps-deploy@v3
+        with:
+          app-name: ${{ env.AZURE_WEBAPP_NAME }}
+          publish-profile: ${{ secrets.AZURE_WEBAPP_PUBLISH_PROFILE }}
+          package: prismql-spring-demo/target/prismql-spring-demo-1.0.0-SNAPSHOT.jar

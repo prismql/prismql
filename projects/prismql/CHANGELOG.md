@@ -7,6 +7,22 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ---
 
+## [Unreleased] - 2026-12-12
+
+### Added
+
+* **Sortable Field Metadata:** Added the optional `sortable` property to `PrismQlFieldConfig`; fields can now disable `ORDER BY` participation.
+* **Sort Validation Coverage:** Added client-side validation for duplicate sort fields and invalid sort directions.
+
+### Fixed
+
+* **`ORDER BY` Field Validation:** The validator and autocomplete now reject or exclude non-sortable fields.
+* **Duplicate Sort Fields:** The validator rejects display-name or column-name repetitions of the same field, case-insensitively.
+* **Sort Direction Validation:** Mixed-case `ASC` and `DESC` values are normalized and invalid directions report a field-specific validation error.
+* **Autocomplete Sort Fields:** `PrismQlEngine` now excludes fields marked `sortable: false` from `ORDER BY` suggestions.
+
+---
+
 ## [1.1.1] - 2026-12-11
 
 ### Added

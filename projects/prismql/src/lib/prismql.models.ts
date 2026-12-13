@@ -13,6 +13,7 @@ export interface PrismQlFieldConfig {
   mandatory?: boolean;
   defaultOperator?: string;
   defaultValue?: string;
+  sortable?: boolean;
 }
 
 export interface PrismQlValidationError {

@@ -60,6 +60,28 @@ describe('PrismQL Library — Automated API Unit Test Cases (UTC)', () => {
     expect(mapped).toContain(`"${resolveTodayOffset(-7)}"`);
   });
 
+  it('UTC-03b: validates a date range, trailing filter, and ORDER BY', () => {
+    api.setQuery(
+      'Project = "CORE" AND "Created Date" BETWEEN (TODAY - 30) AND TODAY '
+        + 'AND Status = "Filled" ORDER BY Status DESC'
+    );
+    const result = api.validate();
+    expect(result.isValid).toBeTrue();
+    expect(result.errors).toEqual([]);
+  });
+
+  it('UTC-03c: rejects a field used more than once in ORDER BY', () => {
+    api.setQuery(
+      'Project = "CORE" AND "Created Date" BETWEEN (TODAY - 30) AND TODAY '
+        + 'ORDER BY Status DESC, status asc'
+    );
+    const result = api.validate();
+    expect(result.isValid).toBeFalse();
+    expect(result.errors.some(error =>
+      error.message.includes('cannot be used more than once in ORDER BY')
+    )).toBeTrue();
+  });
+
   it('UTC-04: validate() catches unknown fields, regex, numbers, inverted dates & missing mandatory fields', () => {
     api.setQuery('Project = "CORE" AND "Ticket Code" = "bad"');
     expect(api.validate().isValid).toBeFalse();

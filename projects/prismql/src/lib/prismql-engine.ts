@@ -214,9 +214,10 @@ export class PrismQlEngine {
       suggestions = this.fields
         .filter(
           f =>
-            f.displayName.toLowerCase().includes(filterText) ||
-            f.columnId.toLowerCase().includes(filterText) ||
-            (f.entityName ? f.entityName.toLowerCase().includes(filterText) : false)
+            (state !== 'ORDER_FIELD' || f.sortable !== false) &&
+            (f.displayName.toLowerCase().includes(filterText) ||
+              f.columnId.toLowerCase().includes(filterText) ||
+              (f.entityName ? f.entityName.toLowerCase().includes(filterText) : false))
         )
         .map(f => ({
           label: f.displayName,
