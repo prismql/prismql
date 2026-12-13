@@ -219,6 +219,22 @@ export class AppComponent {
     this.serverMessage.set(`Applied preset "${preset.label}"${preset.isShared ? ' (Shared)' : ''}.`);
   }
 
+  onPresetSaved(preset: PrismQlPresetConfig): void {
+    this.serverMessage.set(`Preset "${preset.label}" saved successfully.`);
+  }
+
+  onPresetUpdated(preset: PrismQlPresetConfig): void {
+    this.serverMessage.set(`Preset "${preset.label}" updated successfully.`);
+  }
+
+  onPresetDeleted(preset: PrismQlPresetConfig): void {
+    this.serverMessage.set(`Preset "${preset.label}" deleted successfully.`);
+  }
+
+  onPresetActionFailed(event: { operation: 'save' | 'update' | 'delete' | 'setDefault'; message: string }): void {
+    this.serverMessage.set(event.message);
+  }
+
   private creatorPermission(preset: PrismQlPresetConfig): { valid: boolean; message?: string } {
     const currentId = this.currentUser()?.id;
     const ownerId = (preset as PrismQlPresetConfig & { ownerId?: string }).ownerId;

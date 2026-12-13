@@ -4,6 +4,7 @@ import {
   Component,
   ElementRef,
   EventEmitter,
+  HostListener,
   Input,
   OnInit,
   Output,
@@ -198,7 +199,10 @@ import {
                   >
                     <div class="prismql-popover-bar">
                       <span class="prismql-popover-kicker">Saved Presets ({{ presetList().length }})</span>
-                      <span class="prismql-popover-hint">★ = Default</span>
+                      <div class="prismql-popover-bar-actions">
+                        <span class="prismql-popover-hint">★ = Default</span>
+                        <button type="button" (click)="closePopovers()" class="prismql-close-btn prismql-preset-close-btn" aria-label="Close presets" title="Close presets">×</button>
+                      </div>
                     </div>
                     @if (presetActionError()) {
                       <div class="prismql-inline-error">{{ presetActionError() }}</div>
@@ -569,12 +573,15 @@ import {
     .prismql-popover--preset { width: 320px; overflow: hidden; }
     .prismql-popover--form { width: 320px; padding: 16px; }
     .prismql-popover-bar { display: flex; justify-content: space-between; padding: 8px 14px; border-bottom: 1px solid var(--prismql-popover-border); background: rgba(148, 163, 184, 0.08); }
+    .prismql-popover-bar-actions { display: flex; align-items: center; gap: 8px; }
     .prismql-popover-kicker { font-size: 11px; font-weight: 600; text-transform: uppercase; opacity: 0.7; }
     .prismql-popover-hint { font-size: 10px; opacity: 0.55; }
     .prismql-popover-header { display: flex; justify-content: space-between; align-items: center; padding-bottom: 8px; margin-bottom: 12px; border-bottom: 1px solid var(--prismql-popover-border); }
     .prismql-popover-title { margin: 0; font-size: 14px; font-weight: 600; }
     .prismql-popover-subtitle { margin: 2px 0 0; font-size: 12px; opacity: 0.7; }
     .prismql-close-btn { border: none; background: transparent; color: inherit; opacity: 0.6; font-size: 12px; cursor: pointer; }
+    .prismql-preset-close-btn { display: inline-flex; align-items: center; justify-content: center; width: 20px; height: 20px; padding: 0; border-radius: 4px; font-size: 16px; line-height: 1; }
+    .prismql-preset-close-btn:hover, .prismql-preset-close-btn:focus-visible { opacity: 1; background: rgba(148, 163, 184, 0.16); }
     .prismql-preset-list { list-style: none; margin: 0; padding: 4px 0; max-height: 280px; overflow-y: auto; }
     .prismql-preset-item { display: flex; justify-content: space-between; gap: 8px; padding: 10px 14px; border-bottom: 1px solid rgba(148, 163, 184, 0.14); }
     .prismql-preset-item--active { background: rgba(59, 130, 246, 0.1); }
@@ -680,6 +687,10 @@ export class PrismQlEditorComponent implements OnInit {
   @Output() queryChange = new EventEmitter<string>();
   @Output() search = new EventEmitter<string>();
   @Output() presetApplied = new EventEmitter<PrismQlPresetConfig>();
+  @Output() presetSaved = new EventEmitter<PrismQlPresetConfig>();
+  @Output() presetUpdated = new EventEmitter<PrismQlPresetConfig>();
+  @Output() presetDeleted = new EventEmitter<PrismQlPresetConfig>();
+  @Output() presetActionFailed = new EventEmitter<{ operation: 'save' | 'update' | 'delete' | 'setDefault'; message: string }>();
 
   readonly fieldList = signal<PrismQlFieldConfig[]>([]);
   readonly presetList = signal<PrismQlPresetConfig[]>([]);
@@ -1078,7 +1089,14 @@ export class PrismQlEditorComponent implements OnInit {
     event.stopPropagation();
     this.defaultPresetOverride.set(null);
     this.presetList.update(list => list.map(p => ({ ...p, isDefault: p.id === id })));
-    await this.presetServiceRef?.setDefaultPreset?.(id);
+    try {
+      await this.presetServiceRef?.setDefaultPreset?.(id);
+    } catch (error) {
+      this.presetActionError.set(this.presetErrorMessage(error, 'Unable to set the default preset.'));
+      this.defaultPresetOverride.set(null);
+      this.presetActionFailed.emit({ operation: 'setDefault', message: this.presetActionError()! });
+      await this.refreshPresets();
+    }
   }
 
   async startEditPreset(preset: PrismQlPresetConfig, event: MouseEvent): Promise<void> {
@@ -1103,8 +1121,14 @@ export class PrismQlEditorComponent implements OnInit {
       const res = await validator(preset);
       if (!res.valid) { this.presetActionError.set(res.message || 'This preset cannot be deleted.'); return; }
     }
-    this.presetList.update(list => list.filter(p => p.id !== preset.id));
-    await this.presetServiceRef?.deletePreset?.(preset.id);
+    try {
+      await this.presetServiceRef?.deletePreset?.(preset.id);
+      this.presetList.update(list => list.filter(p => p.id !== preset.id));
+      this.presetDeleted.emit(preset);
+    } catch (error) {
+      this.presetActionError.set(this.presetErrorMessage(error, 'Unable to delete the preset.'));
+      this.presetActionFailed.emit({ operation: 'delete', message: this.presetActionError()! });
+    }
   }
 
   onPresetLabelInput(e: Event): void { this.newPresetLabel.set((e.target as HTMLInputElement).value); }
@@ -1138,13 +1162,31 @@ export class PrismQlEditorComponent implements OnInit {
       const existing = this.presetList().find(p => p.id === editId);
       if (existing) {
         const updated: PrismQlPresetConfig = { ...existing, label, description: draft.description, isShared: allowShare ? isShared : existing.isShared };
-        this.presetList.update(list => list.map(p => (p.id === editId ? updated : p)));
-        await this.presetServiceRef?.updatePreset?.(updated);
+        try {
+          const saved = await this.presetServiceRef?.updatePreset?.(updated);
+          const confirmed = saved && typeof saved === 'object' ? saved : updated;
+          this.presetList.update(list => list.map(p => (p.id === editId ? confirmed : p)));
+          this.presetUpdated.emit(confirmed);
+        } catch (error) {
+          const message = this.presetErrorMessage(error, 'Unable to update the preset.');
+          this.presetFormError.set(message);
+          this.presetActionFailed.emit({ operation: 'update', message });
+          return;
+        }
       }
     } else {
       const created: PrismQlPresetConfig = { id: `custom-${Date.now()}`, label, description: draft.description, query: draft.query, removable: true, isShared };
-      this.presetList.update(list => [...list, created]);
-      await this.presetServiceRef?.savePreset?.(created);
+      try {
+        const saved = await this.presetServiceRef?.savePreset?.(created);
+        const confirmed = saved && typeof saved === 'object' ? saved : created;
+        this.presetList.update(list => [...list, confirmed]);
+        this.presetSaved.emit(confirmed);
+      } catch (error) {
+        const message = this.presetErrorMessage(error, 'Unable to save the preset.');
+        this.presetFormError.set(message);
+        this.presetActionFailed.emit({ operation: 'save', message });
+        return;
+      }
     }
     this.cancelSavePreset();
   }
@@ -1154,6 +1196,21 @@ export class PrismQlEditorComponent implements OnInit {
     this.editingPresetId.set(null);
     this.newPresetIsShared.set(false);
     this.presetFormError.set(null);
+  }
+
+  private presetErrorMessage(error: unknown, fallback: string): string {
+    if (error instanceof Error && error.message.trim()) return error.message;
+    return typeof error === 'string' && error.trim() ? error : fallback;
+  }
+
+  private async refreshPresets(): Promise<void> {
+    if (!this.presetServiceRef) return;
+    try {
+      const list = await this.presetServiceRef.getPresets();
+      this.presetList.set([...list]);
+    } catch {
+      // Keep the existing local preset list when a refresh fails.
+    }
   }
 
   keepPopoverOpen(event: MouseEvent): void {
@@ -1172,6 +1229,14 @@ export class PrismQlEditorComponent implements OnInit {
     this.showHelp.set(false);
     this.showPresetsDropdown.set(false);
     this.showSavePreset.set(false);
+  }
+
+  @HostListener('document:keydown.escape', ['$event'])
+  onEscapeKey(event: Event): void {
+    if (!this.showDropdown() && !this.showHelp() && !this.showPresetsDropdown() && !this.showSavePreset() && !this.datePickerCtx()) return;
+    event.preventDefault();
+    event.stopPropagation();
+    this.closePopovers();
   }
 
   onBlur(): void {

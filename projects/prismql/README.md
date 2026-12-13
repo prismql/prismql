@@ -207,6 +207,10 @@ Each item in `[fields]` (or passed to `api.loadFields()`) defines a searchable f
 | `queryChange` | `string` | Emitted on every change to the raw user query text. |
 | `search` | `string` | Emitted when the user submits a valid query (Search button or `Enter`), carrying the mapped query. |
 | `presetApplied` | `PrismQlPresetConfig` | Emitted when a user selects a preset from the dropdown. |
+| `presetSaved` | `PrismQlPresetConfig` | Emitted after a preset is successfully saved by `PrismQlPresetService`. |
+| `presetUpdated` | `PrismQlPresetConfig` | Emitted after a preset is successfully updated by `PrismQlPresetService`. |
+| `presetDeleted` | `PrismQlPresetConfig` | Emitted after a preset is successfully deleted by `PrismQlPresetService`. |
+| `presetActionFailed` | `{ operation: 'save' \| 'update' \| 'delete' \| 'setDefault'; message: string }` | Emitted when a preset service operation fails, with a user-readable error message. |
 
 ---
 

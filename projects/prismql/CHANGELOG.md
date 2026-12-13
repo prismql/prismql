@@ -7,15 +7,19 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ---
 
-## [Unreleased] - 2026-12-12
+## [Unreleased] - 2026-12-13
 
 ### Added
 
+* **Preset Popup Close Control:** Added a close button to the saved-presets popup and document-level `Escape` key handling for closing open PrismQL popovers.
+* **Preset Lifecycle Events:** Added `presetSaved`, `presetUpdated`, `presetDeleted`, and `presetActionFailed` outputs so applications can display success and error feedback for preset operations.
 * **Sortable Field Metadata:** Added the optional `sortable` property to `PrismQlFieldConfig`; fields can now disable `ORDER BY` participation.
 * **Sort Validation Coverage:** Added client-side validation for duplicate sort fields and invalid sort directions.
 
 ### Fixed
 
+* **Preset Save & Update Error Handling:** Preset changes now wait for `PrismQlPresetService` confirmation, surface REST failures in the preset form, and update the local preset list only after a successful save or update.
+* **Preset Delete & Default Error Handling:** Added failure handling and preset refresh behavior for delete and default-preset operations instead of silently ignoring service errors.
 * **`ORDER BY` Field Validation:** The validator and autocomplete now reject or exclude non-sortable fields.
 * **Duplicate Sort Fields:** The validator rejects display-name or column-name repetitions of the same field, case-insensitively.
 * **Sort Direction Validation:** Mixed-case `ASC` and `DESC` values are normalized and invalid directions report a field-specific validation error.

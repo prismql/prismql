@@ -71,7 +71,11 @@
       (ready)="onReady($event)"
       (queryChange)="onQueryChange()"
       (search)="onSearch($event)"
-      (presetApplied)="onPresetApplied($event)">
+      (presetApplied)="onPresetApplied($event)"
+      (presetSaved)="onPresetSaved($event)"
+      (presetUpdated)="onPresetUpdated($event)"
+      (presetDeleted)="onPresetDeleted($event)"
+      (presetActionFailed)="onPresetActionFailed($event)">
     </prismql-editor>
   </section>
 
