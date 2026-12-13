@@ -1,5 +1,6 @@
 package com.prismql.parser;
 
+import java.math.BigDecimal;
 import java.time.LocalDate;
 import java.util.ArrayList;
 import java.util.HashSet;
@@ -21,13 +22,32 @@ public class PrismQlParser implements PrismQlParserApi {
     private final List<ValidationIssue> issues = new ArrayList<>();
     private final List<Criterion> criteria = new ArrayList<>();
     private final List<SortCriterion> sortCriteria = new ArrayList<>();
+    private final Map<String, Object> parameters = new LinkedHashMap<>();
+    private final Map<String, String> entityAliases;
+    private final String baseQuery;
     private List<Token> tokens;
     private int position;
 
     public PrismQlParser(List<FieldDefinition> fieldDefinitions) {
+        this(fieldDefinitions, Map.of(), null);
+    }
+
+    public PrismQlParser(FieldSource fieldSource) {
+        this(fieldSource.getFields());
+    }
+
+    public static Builder builder() {
+        return new Builder();
+    }
+
+    PrismQlParser(List<FieldDefinition> fieldDefinitions,
+                  Map<String, String> entityAliases,
+                  String baseQuery) {
+        this.entityAliases = Map.copyOf(entityAliases);
+        this.baseQuery = baseQuery == null ? null : baseQuery.trim();
         for (FieldDefinition field : fieldDefinitions) {
             fields.put(field.displayName().toLowerCase(Locale.ROOT), field);
-            fields.put(field.columnId().toLowerCase(Locale.ROOT), field);
+            fields.putIfAbsent(field.columnId().toLowerCase(Locale.ROOT), field);
             if (field.entityName() != null && !field.entityName().isBlank()) {
                 fields.put((field.entityName() + "." + field.columnId()).toLowerCase(Locale.ROOT), field);
             }
@@ -42,6 +62,7 @@ public class PrismQlParser implements PrismQlParserApi {
         issues.clear();
         criteria.clear();
         sortCriteria.clear();
+        parameters.clear();
         position = 0;
         String input = query == null ? "" : query;
         tokens = tokenize(input);
@@ -83,14 +104,20 @@ public class PrismQlParser implements PrismQlParserApi {
                             .filter(candidate -> candidate.columnId().equalsIgnoreCase(s.columnName()))
                             .findFirst()
                             .orElse(null);
-                    return (field == null ? s.columnName() : field.mappedName()) + " " + s.direction();
+                    if (field == null) return s.columnName() + " " + s.direction();
+                    String qualifier = field.entityName() == null || field.entityName().isBlank()
+                            ? null
+                            : entityAliases.getOrDefault(field.entityName(), field.entityName());
+                    return (qualifier == null ? field.columnId() : qualifier + "." + field.columnId())
+                            + " " + s.direction();
                 })
                 .reduce((a, b) -> a + ", " + b)
                 .orElse("");
         FilterExpression filterExpression = buildFilterExpression(input);
         return new PrismQlParseResult(input, mapped, where, jpqlOrder,
                 List.copyOf(issues), List.copyOf(criteria), List.copyOf(sortCriteria),
-                filterExpression);
+                filterExpression, Map.copyOf(parameters), baseQuery,
+                Map.copyOf(entityAliases));
     }
 
     private String parseOrExpression() {
@@ -193,12 +220,29 @@ public class PrismQlParser implements PrismQlParserApi {
                     List.of(value.value())));
         }
         if ("~".equalsIgnoreCase(operator.value()) || "!~".equalsIgnoreCase(operator.value())) {
-            String escapeValue = escapeLikeValue(value.value());
+            String parameterName = nextParameterName();
+            parameters.put(parameterName, "%" + escapeLikeValue(value.value().toLowerCase(Locale.ROOT)) + "%");
             String jpqlOperator = "~".equalsIgnoreCase(operator.value()) ? "LIKE" : "NOT LIKE";
-            return jpqlField(field, fieldToken) + " " + jpqlOperator + " '%"
-                    + escapeValue + "%' ESCAPE '\\\\'";
+            if (field != null && field.type() == FieldType.STRING) {
+                return "LOWER(" + jpqlField(field, fieldToken) + ") " + jpqlOperator
+                        + " :" + parameterName + " ESCAPE '\\'";
+            }
+            return jpqlField(field, fieldToken) + " " + jpqlOperator
+                    + " :" + parameterName + " ESCAPE '\\'";
         }
-        return jpqlField(field, fieldToken) + " " + operator.value() + " " + jpqlLiteral(field, value.value());
+        String parameterName = nextParameterName();
+        parameters.put(parameterName, parameterValue(field, value.value()));
+        if (field != null && field.type() == FieldType.STRING) {
+            parameters.put(parameterName, value.value().toLowerCase(Locale.ROOT));
+            String jpqlOperator = operator.value();
+            if ("=".equals(jpqlOperator)) {
+                return "LOWER(" + jpqlField(field, fieldToken) + ") = :" + parameterName;
+            }
+            if ("!=".equals(jpqlOperator)) {
+                return "LOWER(" + jpqlField(field, fieldToken) + ") != :" + parameterName;
+            }
+        }
+        return jpqlField(field, fieldToken) + " " + operator.value() + " :" + parameterName;
     }
 
     private String parseIn(FieldDefinition field, Token fieldToken, Token operator) {
@@ -239,11 +283,22 @@ public class PrismQlParser implements PrismQlParserApi {
             criteria.add(new Criterion(field.mappedName(), field.displayName(), field.entityName(),
                     field.columnId(), field.type(), operator.value().toUpperCase(Locale.ROOT), List.copyOf(values)));
         }
-        String literals = values.stream()
-                .map(v -> jpqlLiteral(field, v))
-                .reduce((a, b) -> a + ", " + b)
-                .orElse("");
-        return jpqlField(field, fieldToken) + " " + operator.value() + " (" + literals + ")";
+        String parameterName = nextParameterName();
+        parameters.put(parameterName, values.stream()
+                .map(value -> parameterValue(field, value))
+                .toList());
+        if (field != null && field.type() == FieldType.STRING) {
+            parameters.put(parameterName, values.stream()
+                    .map(value -> value.toLowerCase(Locale.ROOT))
+                    .toList());
+            String fieldExpression = "LOWER(" + jpqlField(field, fieldToken) + ")";
+            String jpqlOperator = operator.value();
+            if ("NOT IN".equals(jpqlOperator)) {
+                return fieldExpression + " NOT IN :" + parameterName;
+            }
+            return fieldExpression + " IN :" + parameterName;
+        }
+        return jpqlField(field, fieldToken) + " " + operator.value() + " :" + parameterName;
     }
 
     private String parseBetween(FieldDefinition field, Token fieldToken, Token operator) {
@@ -266,7 +321,11 @@ public class PrismQlParser implements PrismQlParserApi {
                     List.of(start.resolved() == null ? "" : start.resolved().toString(),
                             end.resolved() == null ? "" : end.resolved().toString())));
         }
-        return jpqlField(field, fieldToken) + " BETWEEN '" + start.resolved() + "' AND '" + end.resolved() + "'";
+        String startParameter = nextParameterName();
+        String endParameter = nextParameterName();
+        parameters.put(startParameter, start.resolved());
+        parameters.put(endParameter, end.resolved());
+        return jpqlField(field, fieldToken) + " BETWEEN :" + startParameter + " AND :" + endParameter;
     }
 
     private String parseDateSingle(FieldDefinition field, Token fieldToken, Token operator) {
@@ -276,7 +335,9 @@ public class PrismQlParser implements PrismQlParserApi {
                     field.columnId(), field.type(), operator.value(), List.of(
                     date.resolved() == null ? "" : date.resolved().toString())));
         }
-        return jpqlField(field, fieldToken) + " " + operator.value() + " '" + date.resolved() + "'";
+        String parameterName = nextParameterName();
+        parameters.put(parameterName, date.resolved());
+        return jpqlField(field, fieldToken) + " " + operator.value() + " :" + parameterName;
     }
 
     private ResolvedDate parseDateValue(FieldDefinition field, Token previous) {
@@ -451,7 +512,8 @@ public class PrismQlParser implements PrismQlParserApi {
 
     private String jpqlField(FieldDefinition field, Token fieldToken) {
         if (field != null && field.entityName() != null && !field.entityName().isBlank()) {
-            return field.entityName() + "." + field.columnId();
+            String qualifier = entityAliases.getOrDefault(field.entityName(), field.entityName());
+            return qualifier + "." + field.columnId();
         }
         return fieldToken.value();
     }
@@ -461,6 +523,24 @@ public class PrismQlParser implements PrismQlParserApi {
             return value;
         }
         return "'" + value.replace("'", "''") + "'";
+    }
+
+    private String nextParameterName() {
+        return "p" + parameters.size();
+    }
+
+    private Object parameterValue(FieldDefinition field, String value) {
+        if (field != null && field.type() == FieldType.NUMBER) {
+            try {
+                return new BigDecimal(value);
+            } catch (NumberFormatException ex) {
+                return value;
+            }
+        }
+        if (field != null && field.type() == FieldType.DATE) {
+            return LocalDate.parse(value);
+        }
+        return value;
     }
 
     private FilterExpression buildFilterExpression(String input) {
@@ -729,6 +809,55 @@ public class PrismQlParser implements PrismQlParserApi {
             }
         }
         return merged;
+    }
+
+    public static final class Builder {
+        private List<FieldDefinition> fields = List.of();
+        private FieldSource fieldSource;
+        private final Map<String, String> entityAliases = new LinkedHashMap<>();
+        private String baseQuery;
+
+        public Builder fields(List<FieldDefinition> fields) {
+            this.fields = fields == null ? List.of() : List.copyOf(fields);
+            return this;
+        }
+
+        public Builder fieldSource(FieldSource fieldSource) {
+            this.fieldSource = fieldSource;
+            return this;
+        }
+
+        public Builder entityAlias(String entityName, String alias) {
+            if (entityName == null || entityName.isBlank()) {
+                throw new IllegalArgumentException("entityName is required");
+            }
+            if (alias == null || alias.isBlank()) {
+                throw new IllegalArgumentException("alias is required");
+            }
+            this.entityAliases.put(entityName, alias);
+            return this;
+        }
+
+        public Builder entityAliases(Map<String, String> aliases) {
+            if (aliases != null) {
+                aliases.forEach(this::entityAlias);
+            }
+            return this;
+        }
+
+        public Builder baseQuery(String baseQuery) {
+            this.baseQuery = baseQuery;
+            return this;
+        }
+
+        public PrismQlParser build() {
+            List<FieldDefinition> resolvedFields =
+                    fieldSource == null ? fields : fieldSource.getFields();
+            if (resolvedFields == null) {
+                throw new IllegalArgumentException("Field definitions are required");
+            }
+            return new PrismQlParser(resolvedFields, Map.copyOf(entityAliases), baseQuery);
+        }
     }
 
     private enum TokenType {

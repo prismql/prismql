@@ -40,14 +40,97 @@ public class PrismQlConfiguration {
                     null, null, List.of(), false, false, "~", null, false)
     );
 
+    static final List<FieldDefinition> USER_FIELDS = List.of(
+            new FieldDefinition("u", "name", "Name", FieldType.STRING,
+                    null, null, List.of("Alice Morgan", "Bob Chen", "Charlie Davis"), false, false, "=", null),
+            new FieldDefinition("u", "email", "Email", FieldType.STRING,
+                    null, null, List.of(), false, false, "~", null),
+            new FieldDefinition("u", "phone", "Phone", FieldType.STRING,
+                    null, null, List.of(), false, false, "~", null),
+            new FieldDefinition("u", "role", "Role", FieldType.STRING,
+                    null, null, List.of("Portfolio Manager", "Quant Analyst", "Risk Trader"), false, false, "=", null),
+            new FieldDefinition("d", "name", "Department", FieldType.STRING,
+                    null, null, List.of("Trading", "Operations", "Risk"), false, false, "=", null),
+            new FieldDefinition("d", "code", "Department Code", FieldType.STRING,
+                    null, null, List.of("TRD", "OPS", "RSK"), false, false, "=", null),
+            new FieldDefinition("a", "line1", "Address Line", FieldType.STRING,
+                    null, null, List.of(), false, false, "~", null),
+            new FieldDefinition("a", "city", "City", FieldType.STRING,
+                    null, null, List.of("New York", "San Francisco", "Boston"), false, false, "=", null),
+            new FieldDefinition("a", "state", "State", FieldType.STRING,
+                    null, null, List.of("NY", "CA", "MA"), false, false, "=", null),
+            new FieldDefinition("a", "postal_code", "Postal Code", FieldType.STRING,
+                    null, null, List.of("10005", "94107", "02110"), false, false, "=", null),
+            new FieldDefinition("a", "country", "Country", FieldType.STRING,
+                    null, null, List.of("USA"), false, false, "=", null)
+    );
+
     @Bean
     PrismQlParser prismQlParser() {
         return new PrismQlParser(TRADING_FIELDS);
     }
 
     @Bean
-    CommandLineRunner seedTradingData(TradeRepository trades, PresetRepository presets) {
+    PrismQlParser userDirectoryParser() {
+        return PrismQlParser.builder()
+                .fields(USER_FIELDS)
+                .entityAlias("u", "usr")
+                .entityAlias("d", "dept")
+                .entityAlias("a", "addr")
+                .baseQuery("SELECT DISTINCT usr FROM DirectoryUser usr "
+                        + "LEFT JOIN usr.department dept "
+                        + "LEFT JOIN usr.addresses addr")
+                .build();
+    }
+
+    @Bean
+    CommandLineRunner seedTradingData(
+            TradeRepository trades,
+            PresetRepository presets,
+            DepartmentRepository departments,
+            DirectoryUserRepository directoryUsers,
+            AddressRepository addresses) {
         return args -> {
+            Department trading = new Department("department-trading", "Trading", "TRD");
+            Department operations = new Department("department-operations", "Operations", "OPS");
+            Department risk = new Department("department-risk", "Risk", "RSK");
+            Department finance = new Department("department-finance", "Finance", "FIN");
+            departments.saveAll(List.of(trading, operations, risk, finance));
+
+            DirectoryUser alice = new DirectoryUser(
+                    "alice", "Alice Morgan", "alice.morgan@example.com",
+                    "+1 555 0101", "Portfolio Manager", trading);
+            DirectoryUser bob = new DirectoryUser(
+                    "bob", "Bob Chen", "bob.chen@example.com",
+                    "+1 555 0102", "Quant Analyst", operations);
+            DirectoryUser charlie = new DirectoryUser(
+                    "charlie", "Charlie Davis", "charlie.davis@example.com",
+                    "+1 555 0103", "Risk Trader", risk);
+            DirectoryUser diana = new DirectoryUser(
+                    "diana", "Diana Prince", "diana.prince@example.com",
+                    "+1 555 0104", "Financial Analyst", finance);
+            DirectoryUser ethan = new DirectoryUser(
+                    "ethan", "Ethan Hunt", "ethan.hunt@example.com",
+                    "+1 555 0105", "Operations Lead", operations);
+            directoryUsers.saveAll(List.of(alice, bob, charlie, diana, ethan));
+
+            Address aliceAddress = new Address(
+                    "address-alice", "100 Market Street", "New York", "NY", "10005", "USA");
+            aliceAddress.setUser(alice);
+            Address bobAddress = new Address(
+                    "address-bob", "240 King Street", "San Francisco", "CA", "94107", "USA");
+            bobAddress.setUser(bob);
+            Address charlieAddress = new Address(
+                    "address-charlie", "18 Harbor Road", "Boston", "MA", "02110", "USA");
+            charlieAddress.setUser(charlie);
+            Address dianaAddress = new Address(
+                    "address-diana", "55 Finance Avenue", "Chicago", "IL", "60601", "USA");
+            dianaAddress.setUser(diana);
+            Address ethanAddress = new Address(
+                    "address-ethan", "700 Commerce Way", "Seattle", "WA", "98101", "USA");
+            ethanAddress.setUser(ethan);
+            addresses.saveAll(List.of(aliceAddress, bobAddress, charlieAddress, dianaAddress, ethanAddress));
+
             List<Trade> seedTrades = new ArrayList<>(List.of(
                     new Trade("AAPL", "Buy", "Filled", 250, new BigDecimal("224.18"), "NASDAQ", "Momentum",
                             LocalDate.now().minusDays(1), "CORE", "risk_memo_approved", "Large core momentum entry"),

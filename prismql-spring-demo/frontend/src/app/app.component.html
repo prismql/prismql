@@ -30,6 +30,11 @@
   </header>
 
   <section class="toolbar">
+    <div class="toolbar-group screen-switcher">
+      <span class="toolbar-label">Screen</span>
+      <button type="button" class="chip" [class.on]="activeScreen() === 'trades'" (click)="setActiveScreen('trades')">Trading Desk</button>
+      <button type="button" class="chip" [class.on]="activeScreen() === 'users'" (click)="setActiveScreen('users')">User Details</button>
+    </div>
     <div class="toolbar-group">
       <span class="toolbar-label">Theme</span>
       @for (option of ['light', 'dark', 'emerald']; track option) {
@@ -57,6 +62,7 @@
     </div>
   </section>
 
+  @if (activeScreen() === 'trades') {
   <section class="editor-card">
     <div class="section-heading">
       <div>
@@ -146,4 +152,102 @@
       </table>
     </div>
   </section>
+  } @else {
+  <section class="directory-card">
+    <div class="section-heading directory-heading">
+      <div>
+        <p class="eyebrow">Organization directory</p>
+        <h2>User Details</h2>
+      </div>
+      <span class="count-pill">{{ userDirectory().length }} users</span>
+    </div>
+
+    <div class="directory-search">
+      <prismql-editor
+        [fields]="userFields()"
+        placeholder='Try: Department = "Trading" AND City = "New York"'
+        (ready)="onUserEditorReady($event)"
+        (search)="onUserSearch($event)">
+      </prismql-editor>
+    </div>
+
+    <div class="directory-parser-grid">
+      <article class="summary-card">
+        <p>Mapped PrismQL Query</p>
+        <code>{{ userMappedQuery() || '(not submitted)' }}</code>
+      </article>
+      <article class="summary-card">
+        <p>Emitted JPQL WHERE</p>
+        <code>{{ userJpqlWhere() ? 'WHERE ' + userJpqlWhere() : '(no filter)' }}</code>
+      </article>
+      <article class="summary-card">
+        <p>Emitted JPQL ORDER BY</p>
+        <code>{{ userJpqlOrderBy() ? 'ORDER BY ' + userJpqlOrderBy() : '(no sorting)' }}</code>
+      </article>
+      <article class="summary-card directory-hql-card">
+        <p>Hibernate HQL Executed</p>
+        <code>{{ userHql() || '(no query submitted)' }}</code>
+      </article>
+      <article class="summary-card directory-hql-card">
+        <p>Bound HQL Parameters</p>
+        <code>{{ userParameters() | json }}</code>
+      </article>
+    </div>
+
+    <div class="table-wrap">
+      <table class="directory-table">
+        <thead>
+          <tr>
+            <th>User</th>
+            <th>Contact</th>
+            <th>Department</th>
+            <th>Addresses</th>
+            <th>Role</th>
+          </tr>
+        </thead>
+        <tbody>
+          @for (user of userDirectory(); track user.id) {
+            <tr>
+              <td>
+                <div class="directory-user">
+                  <span class="directory-avatar">{{ user.name[0] }}</span>
+                  <div>
+                    <strong>{{ user.name }}</strong>
+                    <small>{{ user.id }}</small>
+                  </div>
+                </div>
+              </td>
+              <td>
+                <div class="directory-contact">
+                  <span>{{ user.email }}</span>
+                  <small>{{ user.phone }}</small>
+                </div>
+              </td>
+              <td>
+                <strong>{{ user.departmentName }}</strong>
+                <div><span class="department-code">{{ user.departmentCode }}</span></div>
+              </td>
+              <td>
+                @for (address of user.addresses; track address.id) {
+                  <div class="directory-address">
+                    <strong>{{ address.line1 }}</strong>
+                    <span>{{ address.city }}, {{ address.state }} {{ address.postalCode }}</span>
+                    <small>{{ address.country }}</small>
+                  </div>
+                }
+                @empty {
+                  <span class="empty-inline">No address</span>
+                }
+              </td>
+              <td><span class="role-pill">{{ user.role }}</span></td>
+            </tr>
+          }
+          @empty {
+            <tr><td colspan="5" class="empty">No users match this search.</td></tr>
+          }
+        </tbody>
+      </table>
+    </div>
+  </section>
+  }
 </main>

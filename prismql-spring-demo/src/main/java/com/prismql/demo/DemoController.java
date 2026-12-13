@@ -5,6 +5,7 @@ import com.prismql.parser.FieldType;
 import com.prismql.parser.PrismQlParseResult;
 import com.prismql.parser.PrismQlParser;
 import com.prismql.parser.ValidationIssue;
+import org.springframework.beans.factory.annotation.Qualifier;
 import org.springframework.http.HttpStatus;
 import org.springframework.web.bind.annotation.DeleteMapping;
 import org.springframework.web.bind.annotation.GetMapping;
@@ -37,17 +38,55 @@ public class DemoController {
     private final PrismQlParser parser;
     private final TradeService tradeService;
     private final PresetRepository presetRepository;
+    private final UserDirectoryService userDirectoryService;
+    private final PrismQlParser userDirectoryParser;
 
-    public DemoController(PrismQlParser parser, TradeService tradeService,
-                          PresetRepository presetRepository) {
+    public DemoController(@Qualifier("prismQlParser") PrismQlParser parser,
+                          TradeService tradeService,
+                          PresetRepository presetRepository,
+                          UserDirectoryService userDirectoryService,
+                          @Qualifier("userDirectoryParser") PrismQlParser userDirectoryParser) {
         this.parser = parser;
         this.tradeService = tradeService;
         this.presetRepository = presetRepository;
+        this.userDirectoryService = userDirectoryService;
+        this.userDirectoryParser = userDirectoryParser;
     }
 
     @GetMapping("/users")
     public List<User> users() {
         return List.copyOf(USERS.values());
+    }
+
+    @GetMapping("/user-directory")
+    public List<UserDirectoryRecord> userDirectory(
+            @RequestParam(defaultValue = "") String q) {
+        return userDirectoryService.search(q);
+    }
+
+    @GetMapping("/user-directory/fields")
+    public List<Map<String, Object>> userDirectoryFields() {
+        return PrismQlConfiguration.USER_FIELDS.stream().map(this::angularField).toList();
+    }
+
+    @PostMapping("/user-directory/search")
+    public Map<String, Object> searchUserDirectory(@RequestBody Map<String, String> body) {
+        String query = body.getOrDefault("query", "");
+        PrismQlParseResult result = userDirectoryParser.parse(query);
+        if (!result.isValid()) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST,
+                    "Invalid PrismQL query: " + issueSummary(result));
+        }
+        UserDirectoryService.SearchResult searchResult = userDirectoryService.search(result);
+        return Map.of(
+                "query", query,
+                "mappedQuery", result.mappedQuery(),
+                "jpqlWhere", result.jpqlWhere(),
+                "jpqlOrderBy", result.jpqlOrderBy(),
+                "hql", searchResult.hql(),
+                "parameters", result.parameters(),
+                "users", searchResult.users()
+        );
     }
 
     @GetMapping("/fields")

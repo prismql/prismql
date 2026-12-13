@@ -57,6 +57,7 @@ The result includes:
 - `sortCriteria()` - extracted sorting fields and directions
 - `jpqlWhere()` - JPA/JPQL expression
 - `jpqlOrderBy()` - JPQL sorting expression
+- `parameters()` - named values to bind to the generated JPQL/HQL placeholders
 - `toJpaQuery("Ticket")` - complete `SELECT` query
 - `mappedQuery()` - display field names replaced with `entity.columnId`
 - `issues()` - syntax, unknown-field, type, regex, and mandatory-field validation errors
@@ -102,7 +103,33 @@ PrismQlParseResult result = parser.parse(
 | Method | Description |
 | --- | --- |
 | `PrismQlParser(List<FieldDefinition>)` | Creates a parser from a list of field definitions. |
+| `PrismQlParser.builder()` | Creates a parser using fluent field, alias, field-source, and base-query configuration. |
 | `PrismQlParseResult parse(String)` | Parses and validates a query. A `null` or blank query is valid unless a mandatory field is configured. |
+
+#### Builder example
+
+```java
+PrismQlParser parser = PrismQlParser.builder()
+    .fields(fields)
+    .entityAlias("DirectoryUser", "usr")
+    .entityAlias("Department", "dept")
+    .entityAlias("Address", "addr")
+    .baseQuery(
+        "SELECT DISTINCT usr FROM DirectoryUser usr "
+            + "LEFT JOIN usr.department dept "
+            + "LEFT JOIN usr.addresses addr")
+    .build();
+
+PrismQlParseResult result =
+    parser.parse("Department = \"Trading\" AND City = \"New York\"");
+
+String hql = result.toJpaQuery();
+// SELECT DISTINCT usr ... WHERE dept.name = :p0 AND addr.city = :p1
+```
+
+`baseQuery()` can contain an existing JOIN, FROM, or WHERE clause. When filters are parsed, the resulting
+WHERE clause is appended; an existing base WHERE clause is combined with `AND`. A parsed ORDER BY replaces
+or appends to the final query as the parser output requires.
 
 ### `FieldDefinition`
 
@@ -134,6 +161,9 @@ mandatory.
 | `NUMBER` | `=`, `!=`, `>`, `>=`, `<`, `<=`, `IN`, `NOT IN` | Must be a Java-parseable number |
 | `DATE` | `=`, `BETWEEN` | ISO date or `TODAY`, `TODAY +/- N` expressions |
 
+String filters are case-insensitive. The generated JPQL/HQL uses `LOWER(column)` expressions and lowercase named parameter values for
+`=`, `!=`, `IN`, `NOT IN`, `~`, and `!~`.
+
 Date values use ISO dates in mapped output. Relative expressions are resolved by the parser, for example:
 
 ```text
@@ -151,6 +181,9 @@ The parse result exposes both the original text and normalized output:
 | `mappedQuery()` | Display names replaced with `entityName.columnId`; dates resolved to ISO values. |
 | `jpqlWhere()` | WHERE expression without the `WHERE` keyword. |
 | `jpqlOrderBy()` | Sort expression without the `ORDER BY` keyword. |
+| `parameters()` | Named parameter map such as `p0 -> "CORE"` for safe binding with Hibernate/JPA. |
+| `baseQuery()` | Configured base HQL/SQL query, when built with `baseQuery()`. |
+| `entityAliases()` | Entity-name-to-alias map configured by the builder. |
 | `criteria()` | Extracted `Criterion` values for JPA criteria construction. |
 | `sortCriteria()` | Extracted field and direction values. |
 | `issues()` | Parse and validation issues. |
@@ -169,6 +202,15 @@ if (!result.isValid()) {
 } else {
     System.out.println(result.toJpaQuery("Ticket"));
 }
+```
+
+Do not interpolate values from `parameters()` into an executable HQL string. Bind them by name:
+
+```java
+TypedQuery<Ticket> query =
+    entityManager.createQuery(result.toJpaQuery("Ticket"), Ticket.class);
+result.parameters().forEach(query::setParameter);
+List<Ticket> matches = query.getResultList();
 ```
 
 ### `Criterion` and `SortCriterion`

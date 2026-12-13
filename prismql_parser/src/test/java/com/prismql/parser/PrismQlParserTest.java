@@ -2,6 +2,7 @@ package com.prismql.parser;
 
 import org.junit.jupiter.api.Test;
 
+import java.math.BigDecimal;
 import java.util.List;
 
 import static org.junit.jupiter.api.Assertions.*;
@@ -35,6 +36,107 @@ class PrismQlParserTest {
         assertEquals("DESC", result.sortCriteria().get(0).direction());
         assertTrue(result.toJpaQuery("Ticket").startsWith("SELECT e FROM Ticket e WHERE"));
         assertTrue(result.jpqlWhere().contains("ticket.tenant_id"));
+    }
+
+    @Test
+    void buildsParserWithEntityAliasesAndBaseQuery() {
+        PrismQlParser parser = PrismQlParser.builder()
+                .fields(List.of(
+                        new FieldDefinition("u", "name", "Name", FieldType.STRING,
+                                null, null, List.of(), false, false, "=", null),
+                        new FieldDefinition("d", "name", "Department", FieldType.STRING,
+                                null, null, List.of(), false, false, "=", null)
+                ))
+                .entityAlias("u", "usr")
+                .entityAlias("d", "dept")
+                .baseQuery("SELECT DISTINCT usr FROM DirectoryUser usr "
+                        + "LEFT JOIN usr.department dept")
+                .build();
+
+        PrismQlParseResult result = parser.parse(
+                "Name = \"Alice\" AND Department = \"Trading\" ORDER BY Name DESC");
+
+        assertTrue(result.isValid(), () -> result.issues().toString());
+        assertEquals(        "LOWER(usr.name) = :p0 AND LOWER(dept.name) = :p1", result.jpqlWhere());
+        assertEquals("usr.name DESC", result.jpqlOrderBy());
+        assertEquals(
+                "SELECT DISTINCT usr FROM DirectoryUser usr LEFT JOIN usr.department dept "
+                        + "WHERE LOWER(usr.name) = :p0 AND LOWER(dept.name) = :p1 "
+                        + "ORDER BY usr.name DESC",
+                result.toJpaQuery());
+    }
+
+    @Test
+    void emitsCaseInsensitiveStringPredicatesAndParameters() {
+        PrismQlParseResult result = PrismQlParser.builder()
+                .fields(List.of(
+                        new FieldDefinition("u", "name", "Name", FieldType.STRING,
+                                null, null, List.of(), false, false, "=", null),
+                        new FieldDefinition("d", "name", "Department", FieldType.STRING,
+                                null, null, List.of(), false, false, "=", null)
+                ))
+                .entityAlias("u", "usr")
+                .entityAlias("d", "dept")
+                .baseQuery("SELECT usr FROM DirectoryUser usr "
+                        + "LEFT JOIN usr.department dept")
+                .build()
+                .parse("Name = \"aLiCe MoRgAn\" "
+                        + "AND Department IN (\"TRADING\", \"operations\")");
+
+        assertTrue(result.isValid(), () -> result.issues().toString());
+        assertEquals(
+                "LOWER(usr.name) = :p0 AND LOWER(dept.name) IN :p1",
+                result.jpqlWhere());
+        assertEquals("alice morgan", result.parameters().get("p0"));
+        assertEquals(List.of("trading", "operations"), result.parameters().get("p1"));
+    }
+
+    @Test
+    void emitsCaseInsensitiveLikePredicatesAndParameters() {
+        PrismQlParseResult result = PrismQlParser.builder()
+                .fields(List.of(
+                        new FieldDefinition("u", "email", "Email", FieldType.STRING,
+                                null, null, List.of(), false, false, "~", null)
+                ))
+                .entityAlias("u", "usr")
+                .build()
+                .parse("Email ~ \"EXAMPLE.COM\"");
+
+        assertTrue(result.isValid(), () -> result.issues().toString());
+        assertEquals("LOWER(usr.email) LIKE :p0 ESCAPE '\\'", result.jpqlWhere());
+        assertEquals("%example.com%", result.parameters().get("p0"));
+    }
+
+    @Test
+    void appendsWhereToBaseQueryThatAlreadyHasWhere() {
+        PrismQlParseResult result = PrismQlParser.builder()
+                .fields(List.of(
+                        new FieldDefinition("u", "role", "Role", FieldType.STRING,
+                                null, null, List.of(), false, false, "=", null)
+                ))
+                .entityAlias("u", "usr")
+                .baseQuery("SELECT usr FROM DirectoryUser usr WHERE usr.active = true")
+                .build()
+                .parse("Role = \"Trader\"");
+
+        assertTrue(result.isValid(), () -> result.issues().toString());
+        assertEquals(
+                "SELECT usr FROM DirectoryUser usr WHERE usr.active = true "
+                        + "AND (LOWER(usr.role) = :p0)",
+                result.toJpaQuery());
+    }
+
+    @Test
+    void bindsApostropheLikeValueAsAParameter() {
+        PrismQlParseResult result = new PrismQlParser(List.of(
+                new FieldDefinition("u", "name", "Name", FieldType.STRING,
+                        null, null, List.of(), false, false, "=", null)
+        )).parse("Name ~ \"Alice' OR u.name = 'Bob\"");
+
+        assertTrue(result.isValid(), () -> result.issues().toString());
+        assertEquals("LOWER(u.name) LIKE :p0 ESCAPE '\\'", result.jpqlWhere());
+        assertFalse(result.jpqlWhere().contains("Alice"));
+        assertEquals("%alice' or u.name = 'bob%", result.parameters().get("p0"));
     }
 
     @Test
@@ -168,8 +270,11 @@ class PrismQlParserTest {
         assertEquals(
                 "trade.status DESC, trade.price ASC, trade.trade_date DESC, trade.exchange ASC",
                 result.jpqlOrderBy());
-        assertTrue(result.jpqlWhere().contains("trade.comment_text LIKE"));
-        assertTrue(result.jpqlWhere().contains("risk\\_memo"));
+        assertTrue(result.jpqlWhere().contains("LOWER(trade.comment_text) LIKE"));
+        assertTrue(result.jpqlWhere().contains(":p"));
+        assertEquals("%risk\\_memo%", result.parameters().values().stream()
+                .filter(value -> value instanceof String)
+                .findFirst().orElse(null));
         assertTrue(result.jpqlWhere().contains("ESCAPE"));
     }
 
@@ -388,9 +493,10 @@ class PrismQlParserTest {
 
         assertTrue(result.isValid(), () -> result.issues().toString());
         assertEquals(
-                "trade.account IN ('CORE', 'GROWTH', 'INCOME') "
-                        + "AND (trade.account = 'GROWTH' OR trade.price > 1)",
+                "LOWER(trade.account) IN :p0 "
+                        + "AND (LOWER(trade.account) = :p1 OR trade.price > :p2)",
                 result.jpqlWhere());
+        assertEquals(List.of("core", "growth", "income"), result.parameters().get("p0"));
         assertNotNull(result.filterExpression());
         assertTrue(result.filterExpression().isAnd());
         assertTrue(result.filterExpression().right().isOr());
@@ -414,9 +520,10 @@ class PrismQlParserTest {
         assertTrue(result.filterExpression().right().isOr());
         assertEquals(3, result.criteria().size());
         assertEquals(
-                "trade.account IN ('CORE', 'GROWTH', 'INCOME') "
-                        + "AND (trade.price = 249 OR trade.account = 'CORE')",
+                "LOWER(trade.account) IN :p0 "
+                        + "AND (trade.price = :p1 OR LOWER(trade.account) = :p2)",
                 result.jpqlWhere());
+        assertEquals(new BigDecimal("249"), result.parameters().get("p1"));
         assertEquals("trade.price DESC, trade.symbol ASC", result.jpqlOrderBy());
     }
 
@@ -446,8 +553,8 @@ class PrismQlParserTest {
         assertEquals("status", result.sortCriteria().get(2).columnName());
         assertEquals("DESC", result.sortCriteria().get(2).direction());
         assertEquals(
-                "trade.account IN ('CORE', 'GROWTH', 'INCOME') "
-                        + "AND (trade.price = 249.99 OR trade.account = 'CORE')",
+                "LOWER(trade.account) IN :p0 "
+                        + "AND (trade.price = :p1 OR LOWER(trade.account) = :p2)",
                 result.jpqlWhere());
         assertEquals(
                 "trade.price DESC, trade.symbol DESC, trade.status DESC",

@@ -1,5 +1,5 @@
 import { Component, signal } from '@angular/core';
-import { DecimalPipe } from '@angular/common';
+import { DecimalPipe, JsonPipe } from '@angular/common';
 import {
   PrismQlEditorApi,
   PrismQlEditorComponent,
@@ -31,10 +31,31 @@ interface Trade {
   descriptionText: string;
 }
 
+interface UserAddress {
+  id: string;
+  line1: string;
+  city: string;
+  state: string;
+  postalCode: string;
+  country: string;
+}
+
+interface UserDirectoryRecord {
+  id: string;
+  name: string;
+  email: string;
+  phone: string;
+  role: string;
+  departmentId: string;
+  departmentName: string;
+  departmentCode: string;
+  addresses: UserAddress[];
+}
+
 @Component({
   selector: 'app-root',
   standalone: true,
-  imports: [PrismQlEditorComponent, DecimalPipe],
+  imports: [PrismQlEditorComponent, DecimalPipe, JsonPipe],
   templateUrl: './app.component.html',
 })
 export class AppComponent {
@@ -45,31 +66,46 @@ export class AppComponent {
   readonly currentUser = signal<User | null>(null);
   readonly fields = signal<PrismQlFieldConfig[]>([]);
   readonly trades = signal<Trade[]>([]);
+  readonly userFields = signal<PrismQlFieldConfig[]>([]);
   readonly rawQuery = signal('');
   readonly mappedQuery = signal('');
   readonly jpqlWhere = signal('');
   readonly jpqlOrderBy = signal('');
+  readonly userMappedQuery = signal('');
+  readonly userJpqlWhere = signal('');
+  readonly userJpqlOrderBy = signal('');
+  readonly userHql = signal('');
+  readonly userParameters = signal<Record<string, unknown>>({});
   readonly serverMessage = signal('Loading trading desk...');
   readonly helpVisible = signal(true);
   readonly customButtons = signal(false);
+  readonly activeScreen = signal<'trades' | 'users'>('trades');
+  readonly userDirectory = signal<UserDirectoryRecord[]>([]);
+  readonly userDirectoryQuery = signal('');
+  readonly userDirectoryLoading = signal(false);
 
   private api?: PrismQlEditorApi;
+  private userApi?: PrismQlEditorApi;
 
   constructor(readonly presetService: PresetApiService) {}
 
   async ngOnInit(): Promise<void> {
-    const [users, fields, presetResponse] = await Promise.all([
+    const [users, fields, userFields, presetResponse, userDirectory] = await Promise.all([
       fetch('/api/users').then(response => response.json()) as Promise<User[]>,
       fetch('/api/fields').then(response => response.json()) as Promise<PrismQlFieldConfig[]>,
+      fetch('/api/user-directory/fields').then(response => response.json()) as Promise<PrismQlFieldConfig[]>,
       fetch('/api/trades/search', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ query: '' })
-      }).then(response => response.json()) as Promise<{ trades: Trade[] }>
+      }).then(response => response.json()) as Promise<{ trades: Trade[] }>,
+      fetch('/api/user-directory').then(response => response.json()) as Promise<UserDirectoryRecord[]>
     ]);
     this.users.set(users);
     this.fields.set(fields);
+    this.userFields.set(userFields);
     this.trades.set(presetResponse.trades);
+    this.userDirectory.set(userDirectory);
     this.currentUser.set(users[0]);
     this.presetService.setUser(users[0].id);
   }
@@ -169,10 +205,59 @@ export class AppComponent {
     this.serverMessage.set(`${body.trades.length} trade(s) matched. Server mapped: ${body.mappedQuery}`);
   }
 
+  async onUserEditorReady(api: PrismQlEditorApi): Promise<void> {
+    this.userApi = api;
+    await api.loadFields(this.userFields(), { resetQueryToDefaults: true });
+    api.configureHelp({
+      visible: true,
+      title: 'User Directory Query Guide',
+      customMarkdown: [
+        'Search across users, departments, and addresses.',
+        'Example: `Department = "Trading" AND City = "New York"`',
+        'Use `~` for partial text matches, such as `Email ~ "@example.com"`.',
+        'The same save, edit, delete, default, and sharing preset controls are available.'
+      ].join('\n')
+    });
+    api.configurePresets({
+      visible: true,
+      placement: this.presetPlacement(),
+      allowSave: true,
+      allowEdit: true,
+      allowDelete: true,
+      allowSetDefault: true,
+      allowShare: true,
+      minNameLength: 2,
+      maxNameLength: 60,
+      allowDuplicateNames: false
+    });
+    await api.setPresetService(this.presetService, { applyDefault: false });
+  }
+
+  async onUserSearch(mapped: string): Promise<void> {
+    const response = await fetch('/api/user-directory/search', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', 'X-User-Id': this.currentUser()?.id ?? 'alice' },
+      body: JSON.stringify({ query: this.userApi?.getQuery() ?? '' })
+    });
+    const body = await response.json();
+    if (!response.ok) {
+      this.serverMessage.set(body.detail ?? body.message ?? 'The server rejected the user query.');
+      return;
+    }
+    this.userDirectory.set(body.users);
+    this.userMappedQuery.set(body.mappedQuery || '');
+    this.userJpqlWhere.set(body.jpqlWhere || '');
+    this.userJpqlOrderBy.set(body.jpqlOrderBy || '');
+    this.userHql.set(body.hql || '');
+    this.userParameters.set(body.parameters || {});
+    this.serverMessage.set(`${body.users.length} user(s) matched. Server mapped: ${body.mappedQuery}`);
+  }
+
   async switchUser(user: User): Promise<void> {
     this.currentUser.set(user);
     this.presetService.setUser(user.id);
     await this.api?.setPresetService(this.presetService, { applyDefault: true });
+    await this.userApi?.setPresetService(this.presetService, { applyDefault: false });
     this.serverMessage.set(`Switched to ${user.name}. Private and shared presets reloaded.`);
   }
 
@@ -233,6 +318,28 @@ export class AppComponent {
 
   onPresetActionFailed(event: { operation: 'save' | 'update' | 'delete' | 'setDefault'; message: string }): void {
     this.serverMessage.set(event.message);
+  }
+
+  setActiveScreen(screen: 'trades' | 'users'): void {
+    this.activeScreen.set(screen);
+  }
+
+  async searchUserDirectory(): Promise<void> {
+    this.userDirectoryLoading.set(true);
+    try {
+      const params = new URLSearchParams({ q: this.userDirectoryQuery() });
+      const response = await fetch(`/api/user-directory?${params}`);
+      if (!response.ok) throw new Error('User directory search failed.');
+      this.userDirectory.set(await response.json() as UserDirectoryRecord[]);
+    } catch (error) {
+      this.serverMessage.set(error instanceof Error ? error.message : 'User directory search failed.');
+    } finally {
+      this.userDirectoryLoading.set(false);
+    }
+  }
+
+  onUserDirectoryQueryInput(event: Event): void {
+    this.userDirectoryQuery.set((event.target as HTMLInputElement).value);
   }
 
   private creatorPermission(preset: PrismQlPresetConfig): { valid: boolean; message?: string } {
